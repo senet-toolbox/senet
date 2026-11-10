@@ -187,6 +187,7 @@ Use an id whenever:
 
 - a list can reorder, sort, or filter
 - items are inserted or removed anywhere except the end
+- different content renders in one place, such as a tab's panel
 - an element sits **after** a sibling that renders conditionally
 
 That last one is the surprising case. A switch that toggles an extra field into
@@ -204,6 +205,17 @@ Form(submit, .{}).children({
 });
 ```
 
+A tab's panel is the other case worth knowing. Unnamed, the second tab's
+elements take the first tab's names, so the old elements are restyled into the
+new content instead of being built, and any transition on them animates the
+change. Give each branch's root its own id:
+
+```zig
+Stack().id(@tagName(active_tab)).children({   // ← a name per tab
+    switch (active_tab) { ... }
+});
+```
+
 The symptoms of a missing id are an element that briefly appears twice — the
 outgoing copy is held while its exit animation runs — or one that loses DOM
 state it should have kept: scroll position, focus, text selection, or an
@@ -213,3 +225,73 @@ The value becomes the element's DOM id as well, so it has to be unique in the
 document. `.src(@src())` is a shortcut that derives one from the call site,
 which is enough when an element only needs to be distinguished from its
 siblings rather than tracked across moves.
+
+{#width-slot-gotcha}
+
+## `width`, `minWidth` and `maxWidth` Share One Slot
+
+**The Problem:** An element has one width setting. `.width`, `.minWidth` and `.maxWidth` all write it, so the last call wins. `.height`, `.minHeight` and `.maxHeight` work the same way.
+
+```zig
+// ❌ Ends up as max-width: 100% only, the 640px width is gone
+Box().width(.px(640)).maxWidth(.percent(100)).children({ ... });
+```
+
+**The Fix:** Use one of them, and write the other limit as CSS:
+
+```zig
+// ✅ 640px wide, never wider than its container
+Box().width(.px(640)).inlineStyle("max-width: 100%", .{}).children({ ... });
+```
+
+`.minWidth`, `.maxWidth`, `.minHeight` and `.maxHeight` take only `.px` and `.percent` sizes; anything else is ignored, with an error in the console.
+
+{#duration-size-gotcha}
+
+## `.duration()` Doesn't Animate Size
+
+**The Problem:** `.duration(ms)`, and a `.transition(...)` that names no properties, animate how an element looks: colours, opacity, shadow, corners, transform and filters. Width, height, position and spacing jump.
+
+```zig
+// ❌ The sidebar snaps to its new width
+Stack().width(.px(if (expanded) 240 else 64)).duration(200).children({ ... });
+```
+
+**The Fix:** Name what should animate:
+
+```zig
+// ✅ The width animates, along with the rest of the look
+Stack()
+    .width(.px(if (expanded) 240 else 64))
+    .transition(.{ .properties = &.{ .look, .width }, .duration = 200 })
+    .children({ ... });
+```
+
+`.layout` animates every size, spacing and position property, and `.all` everything.
+
+{#is-mobile-gotcha}
+
+## `isMobile()` Is False in Prerendered Pages
+
+**The Problem:** The static generator has no screen, so `Vapor.isMobile()` answers false and every prerendered page gets the desktop branch. Phones show the desktop layout until the app loads. `.mobileDesktopPercent(...)` is decided the same way.
+
+```zig
+// ❌ Prerendered as the desktop nav on every screen
+if (Vapor.isMobile()) {
+    MobileNav.render();
+} else {
+    DesktopNav.render();
+}
+```
+
+**The Fix:** Let CSS decide, with `.showOn()`, `.hideOn()` or `.responsive()`:
+
+```zig
+// ✅ Right on every screen, before and after the app loads
+Box().showOn(.mobile).children({
+    MobileNav.render();
+});
+Box().hideOn(.mobile).children({
+    DesktopNav.render();
+});
+```

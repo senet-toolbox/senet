@@ -127,16 +127,16 @@ var dynamic_list = Vapor.persist.array(Item);
 fn init() void {
     // We want to use the persist arena for items
     // We use the persist arena when we want to store data that lives for the entire session
-    items = Vapor.persist.alloc(Item, 100);
+    items = Vapor.persist.alloc(Item, 100) catch return;
 
     // We only use the numbers inside the init function so we can use frame arena
     var numbers = Vapor.frame.array(i32);
     for (0..4) |i| {
-        numbers.append(i);
+        numbers.append(@intCast(i));
     }
 
     for (4..20) |i| {
-        numbers.append(i);
+        numbers.append(@intCast(i));
     }
     numbers.append(100);
     numbers.append(200);
@@ -511,8 +511,8 @@ fn render() void {
 
 ### Key Takeaways
 
-1. **Copy user input** with `Vapor.arena(.persist).dupe(u8, text)` before storing
-2. **Use `ButtonCtx`** to pass index/id to handlers for list operations
-3. **Handle keyboard events** with `.onEvent(.keydown, handler)` on TextField
+1. **Copy user input** with `Vapor.persist.dupe(text)` before storing
+2. **Use `Button(fn, .{id})`** to pass index/id to handlers for list operations
+3. **Handle keyboard events** with `.onEvent(.keydown, handler, .{})` on TextField
 4. **Conditional styling** with inline `if` expressions in builder chains
-5. **Array shifting** for delete operations in fixed-size arrays
+5. **`orderedRemove`** for delete operations, keeping the list in order

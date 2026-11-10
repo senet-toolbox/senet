@@ -51,9 +51,9 @@ function Counter() {
 
 %curl -sSL https://raw.githubusercontent.com/senet-toolbox/metal/main/install.sh | bash
 
-%metal create vapor my-app
+%metal vapor create my-app
 
-%cd my-app && metal run web
+%cd my-app && metal vapor run
 
 {#vapor-is-simple}
 
@@ -68,7 +68,8 @@ function Counter() {
 ### How it works
 
 **Server-Side Pre-rendering**
-Vapor compiles your Zig components into static HTML at build time. This is sent to the browser for an instant, SEO-friendly first paint.
+Built with `-Dgenerate`, Vapor compiles your Zig components into static HTML at build time. This is sent to the browser for an instant, SEO-friendly first paint.
+Without it, the page is rendered in the browser.
 
 **Client-Side Hydration**
 The browser also receives your compact _`vapor.wasm`_ binary, and a thin JS glue bridge. This WASM binary runs and **hydrates** the static HTML,

@@ -26,7 +26,7 @@ pub fn increment() void {
 var color: Vapor.Types.Color = .palette(.text_color);
 var changed_color: bool = false;
 
-// Callbacks attached via .onHover / .onClick receive the event.
+// Callbacks attached via .onHover / .onEvent receive the event.
 fn changeColor(_: *Vapor.Event) void {
     changed_color = !changed_color;
     color = if (changed_color) .palette(.tint) else .palette(.text_color);
@@ -74,7 +74,7 @@ Atomic mode (the default) works as an event engine. Any event that enters Vapor 
 
 The same shape covers everything:
 
-- a click → `onClick` handler runs → reconcile
+- a click → `Button` or `.onEvent(.click, ...)` handler runs → reconcile
 - a hover → `onHover` handler runs → reconcile
 - typed input → bound value updates → reconcile
 - a `timeout` fires → handler runs → reconcile
@@ -90,7 +90,8 @@ That second sentence is the entire 10%. `cycle()` is defined by exclusion — it
 - you queried the rendered tree and built more elements from the result (this is how the numbered boxes on the right are made — querying is a function call, not an event, so the UI doesn't know to update until you ask it to)
 - you're driving the UI from something continuous that Vapor doesn't hook by default, like raw `mousemove`
 
-Continuous streams like mouse movement aren't wired as events by default — hooking every frame of pointer motion is rarely what you want and isn't free. If you do want the UI to follow them, you read the values and call `cycle()` yourself.
+Continuous streams like mouse movement aren't wired as events by default — hooking every frame of pointer motion is rarely what you want and isn't free. `pointermove` handlers, `scroll` handlers on elements, and listeners added with `Element.listen` don't reconcile on return. If you do want the UI to follow them, you read the values and call `cycle()` yourself.
+The opposite switch exists too: `.cycle(false)` on an element stops its handlers from reconciling, for handlers that change no state.
 
 {#using-cycle}
 
@@ -103,7 +104,7 @@ const Vapor = @import("vapor");
 const TextFmt = Vapor.TextFmt;
 const Text = Vapor.Text;
 
-const Button = Vapor.Builder(.static).Button;
+const Button = Vapor.Button;
 
 var counter: usize = 0;
 var text: []const u8 = "Increment";
@@ -167,7 +168,7 @@ pub fn render() void {
 }
 ```
 
-**Lists are loops.** There is no list component and no keyed-reconciliation API to learn. You write a `for`. You build elements inside it. If items need stable identity, you opt in with `id()` or `key()`:
+**Lists are loops.** There is no list component and no keyed-reconciliation API to learn. You write a `for`. You build elements inside it. If items need stable identity, you opt in with `.id()`:
 
 ```zig
 for (current.sections) |section| {
@@ -232,12 +233,12 @@ So loops, conditionals, async, state sharing, and state lifetime aren't five fra
 
 ## Modes
 
-Vapor is a toolkit: you choose how reactivity behaves. The default suits almost everyone; the others are there when you want a different tradeoff.
+Vapor is a toolkit: you choose how reactivity behaves. The default suits almost everyone; the others are for when you want a different tradeoff, and in vapor 3.x only atomic is fully wired.
 
 | Mode | What triggers an update | When you call `cycle()` | Cost | Reach for it when |
 |------|------------------------|------------------------|------|-------------------|
 | **Atomic** ⚛️ (default) | Each event into Vapor (click, hover, input, timeout, fetch) | Only for changes with no event in (your own code, queries, raw `mousemove`) | Minimal — one granular diff per event | Almost always |
-| **Immediate** | The whole render tree runs every frame; Vapor still patches only what changed | Never | Higher — tree evaluated each frame | Highly dynamic UIs where you'd rather not think about events at all |
+| **Immediate** (not wired in 3.x) | Only `cycle()` — the 3.x runtime has no per-frame loop | After every change | — | Not yet |
 | **Static** (coming soon) | — | — | — | — |
 
 {#atomic-mode}
@@ -252,36 +253,7 @@ The default. Each event in triggers one diff out. See [One rule](#one-rule) abov
 
 ### Immediate Mode
 
-Immediate mode runs the entire render tree every frame, the way an immediate-mode GUI does — but unlike a GUI, Vapor still patches only the elements that changed. The payoff: **no `cycle()`, ever.** If a variable changes, the UI follows, full stop. 100% of the work is Vapor's; you give up some per-frame cost in exchange.
-
-```zig
-const Vapor = @import("vapor");
-const Button = Vapor.Button;
-const Text = Vapor.Text;
-const TextField = Vapor.TextField;
-
-export fn init() void {
-    Vapor.init(.{ .mode = .immediate });
-    Vapor.Page(.{ .route = "/" }, Home, null);
-}
-
-var text: []const u8 = "Initial Text";
-var counter: usize = 0;
-
-pub fn increment() void {
-    counter += 1;
-}
-
-pub fn Home() void {
-    TextField(.string).bind(&text).end();
-    Text(text).end(); // updates as you type
-
-    Button(increment, .{}).children({
-        Text("Increment").end();
-    });
-    Text(counter).end(); // updates on click
-}
-```
+Immediate mode is meant to run the entire render tree every frame, the way an immediate-mode GUI does, while Vapor still patches only the elements that changed. The vapor 3.x runtime does not run that loop yet. `Vapor.init(.{ .mode = .immediate })` is accepted, but in any mode other than `.atomic` events, timeouts and fetch results do **not** reconcile on their own: the UI changes only when you call `Vapor.cycle()`. Stay on the default until it lands.
 
 {#static-mode}
 

@@ -90,7 +90,7 @@ fn onDrag(_: *Vapor.Draggable, evt: *Vapor.Event) void {
 }
 
 fn upload(evt: *Vapor.Event) void {
-    Vapor.print("Upload", .{});
+    Vapor.print(.info, "Upload", .{});
     file_reader = .init(evt);
 
     const info = file_reader.fileInfo(0) catch |err| {
@@ -98,13 +98,13 @@ fn upload(evt: *Vapor.Event) void {
         return;
     };
 
-    Vapor.print("File: {s}", .{info.type});
+    Vapor.print(.info, "File: {s}", .{info.type});
 
     image_src = file_reader.createURLfromFile(0) catch |err| {
         Vapor.print(.err, "Failed to create object URL: {any}", .{err});
         return;
     };
-    Vapor.print("Image URL: {s}", .{image_src});
+    Vapor.print(.info, "Image URL: {s}", .{image_src});
 }
 
 pub fn download() void {
@@ -112,7 +112,7 @@ pub fn download() void {
 }
 
 fn onFileRead(text: []const u8) void {
-    Vapor.print("File read: {s}", .{text});
+    Vapor.print(.info, "File read: {s}", .{text});
 }
 
 fn render() void {

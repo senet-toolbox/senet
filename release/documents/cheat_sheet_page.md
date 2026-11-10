@@ -30,20 +30,17 @@ const List = Vapor.List;
 const ListItem = Vapor.ListItem;
 const TextFmt = Vapor.TextFmt;
 const Spacer = Vapor.Spacer;
+const Row = Vapor.Row;
+const Collapse = Vapor.Collapse;
 
-// Context Components
-const ButtonCtx = Vapor.Button;
-const TextFmt = Vapor.TextFmt;
-
-// Static Components (never update)
+// Builder(state) is kept for source compatibility: every state type
+// returns the same builder as Box(), Text(), ...
 const Static = Vapor.Builder(.static);
-const StaticClose = Vapor.Builder(.static);
 
 // Hooks
 const HooksCtx = Vapor.Hooks;
 
 // Utilities
-const Binded = Vapor.Element;
 const Animation = Vapor.Animation;
 ```
 
@@ -126,9 +123,9 @@ fn decrement() void { count -= 1; }
 
 pub fn render() void {
     Box().layout(.center).spacing(16).children({
-        Button(decrement).children({ Text("-").end(); });
+        Button(decrement, .{}).children({ Text("-").end(); });
         Text(count).font(24, 700, .palette(.text_color)).end();
-        Button(increment).children({ Text("+").end(); });
+        Button(increment, .{}).children({ Text("+").end(); });
     });
 }
 ```
@@ -175,9 +172,9 @@ pub fn Counter(comptime T: type, initial_value: T) type {
 
         pub fn render() void {
             Box().layout(.center).spacing(16).children({
-                Button(decrement).children({ Text("-").end(); });
+                Button(decrement, .{}).children({ Text("-").end(); });
                 Text(count).font(24, 700, .palette(.text_color)).end();
-                Button(increment).children({ Text("+").end(); });
+                Button(increment, .{}).children({ Text("+").end(); });
             });
         }
     };
@@ -268,11 +265,34 @@ Center()
     });
 ```
 
+### Row
+
+A flex container laid out as a row. Same as `Box`.
+
+```zig
+Row().spacing(8).children({
+    Text("Left").end();
+    Text("Right").end();
+});
+```
+
+### Collapse
+
+A box that animates open to its content's height and shut to nothing (150ms). Shut, its content leaves the tab order and screen readers. Builder calls style the content, so padding folds away too.
+
+```zig
+Collapse(item.is_open)
+    .padding(.all(12))
+    .children({
+        Text(item.answer).end();
+    });
+```
+
 ### Button
 
 ```zig
 // Simple button
-Button(handleClick).children({
+Button(handleClick, .{}).children({
     Text("Click Me").end();
 });
 
@@ -282,7 +302,7 @@ Button(handleAction, .{ item, index }).children({
 });
 
 // Styled button
-Button(submit)
+Button(submit, .{})
     .padding(.xy(24, 12))
     .background(.palette(.tint))
     .border(.round(.transparent, .all(8)))
@@ -293,7 +313,7 @@ Button(submit)
     });
 ```
 
-Button(handler)
+Button(handler, .{})
 → Handler takes no arguments
 
 Button(handler, .{args})
@@ -302,14 +322,17 @@ Button(handler, .{args})
 
 ```zig
 
-// Button - no arguments to handler
-Vapor.Button(doSomething)
+// No arguments to handler: pass an empty tuple
+Vapor.Button(doSomething, .{})
 
-// ButtonCtx - pass arguments to handler
+// Pass arguments to handler
 Vapor.Button(doSomething, .{arg1, arg2})
 
-// ❌ This doesn't exist:
-Vapor.Button(handler, .{args})
+// ❌ This doesn't exist (the args tuple is required):
+Vapor.Button(handler)
+
+// Submit button for the enclosing Form
+Vapor.SubmitButton().children({ Text("Send").end(); });
 ```
 
 ### TextField
@@ -328,8 +351,36 @@ TextField(.string)
 // Input types
 TextField(.string)     // Text
 TextField(.int)        // Numbers
+TextField(.float)      // Decimal numbers
 TextField(.password)   // Password
 TextField(.email)      // Email
+TextField(.telephone)  // Phone number
+TextField(.date)       // Date
+TextField(.checkbox)   // Checkbox
+TextField(.radio)      // Radio button
+TextField(.file)       // File picker
+```
+
+### TextField Methods
+
+```zig
+TextField(.string)
+    .bind(&value)                         // Two-way binding
+    .val(&value)                          // Show a value, no write-back
+    .valStr("initial")                    // Initial text, not kept in sync
+    .placeholder("Search...")
+    .config(.{ .min = 2, .max = 64 })     // Length limits (.string, .int)
+    .required(true)                       // .radio only so far
+    .fieldName("email")                   // name a Form submits it under
+    .attribute("inputmode", "numeric")    // Any HTML attribute
+    .attribute("autocomplete", "email")
+    .caret(.{ .type = .line, .color = .palette(.tint) })
+    .resize(.none)                        // .none, .both, .horizontal, .vertical
+    .focusRing(.palette(.tint))           // Ring while focused
+    .focus()                              // Focus once on the page
+    .end();
+
+TextField(.string).bind(&value).plain();  // Finish without any style
 ```
 
 ### TextField Events
@@ -345,7 +396,7 @@ TextField(.string)
 // With change handler
 TextField(.string)
     .bind(&text)
-    .onChange(handleChange)
+    .onChange(handleChange, .{})
     .end();
 
 fn handleChange(evt: *Vapor.Event) void {
@@ -356,7 +407,7 @@ fn handleChange(evt: *Vapor.Event) void {
 // With keyboard events (e.g., submit on Enter)
 TextField(.string)
     .bind(&text)
-    .onEvent(.keydown, handleKeyDown)
+    .onEvent(.keydown, handleKeyDown, .{})
     .end();
 
 fn handleKeyDown(evt: *Vapor.Event) void {
@@ -369,7 +420,7 @@ fn handleKeyDown(evt: *Vapor.Event) void {
 // With context
 TextField(.string)
     .bind(&text)
-    .onEvent(.keydown, handleKeyDownCtx, form_id)
+    .onEvent(.keydown, handleKeyDownCtx, .{form_id})
     .end();
 
 fn handleKeyDownCtx(id: u32, evt: *Vapor.Event) void {
@@ -381,12 +432,15 @@ fn handleKeyDownCtx(id: u32, evt: *Vapor.Event) void {
 
 ### Common TextField Events
 
-| Event                    | Trigger              | Use Case                   |
-| ------------------------ | -------------------- | -------------------------- |
-| `.onChange`              | Text content changes | Validation, live search    |
-| `.onEvent(.keydown, fn)` | Key pressed          | Submit on Enter, shortcuts |
-| `.onEvent(.focus, fn)`   | Field gains focus    | Show suggestions           |
-| `.onEvent(.blur, fn)`    | Field loses focus    | Validate on blur           |
+| Event                         | Trigger              | Use Case                   |
+| ----------------------------- | -------------------- | -------------------------- |
+| `.onChange(fn, .{})`          | Text content changes | Validation, live search    |
+| `.onEvent(.keydown, fn, .{})` | Key pressed          | Submit on Enter, shortcuts |
+| `.onKeyDown(fn)`              | Key pressed          | Same, without args         |
+| `.onEvent(.focus, fn, .{})`   | Field gains focus    | Show suggestions           |
+| `.onEvent(.blur, fn, .{})`    | Field loses focus    | Validate on blur           |
+| `.onFocus(fn)`, `.onBlur(fn)` | Focus gained / lost  | Same, without args         |
+| `.onScroll(fn, .{})`          | Field scrolls        | Sync a line-number gutter  |
 
 ### TextArea
 
@@ -413,6 +467,11 @@ Link(.{ .url = "https://vapor.dev" })
     .children({
         Text("Visit Vapor").end();
     });
+
+// Accessible name (aria-label)
+Link(.{ .url = "/", .aria_label = "Home" }).children({
+    Icon(.search).end();
+});
 ```
 
 ### RedirectLink
@@ -433,6 +492,9 @@ Image(.{ .src = "/images/logo.png" })
     .height(.px(100))
     .border(.round(.transparent, .all(8)))
     .end();
+
+// With alternative text
+Image(.{ .src = "/images/logo.png", .alt = "Vapor logo" }).end();
 ```
 
 ### Icon
@@ -449,6 +511,7 @@ Icon(.chevron_right).font(16, 700, .white).end();
 List()
     .direction(.column)
     .spacing(8)
+    .listStyle(.none)                          // .disc, .decimal, .square, ...
     .children({
         for (items) |item| {
             ListItem().children({
@@ -464,6 +527,14 @@ List()
 Spacer(32).end();
 ```
 
+### Divider
+
+A bar `w` pixels wide that fills the available height. It has no colour until you give it one.
+
+```zig
+Divider(1).background(.palette(.border_color)).end();
+```
+
 ### Svg
 
 Svg embeds the svg string into the tree, this is useful for small svg elements, but is not recommended for large svg files.
@@ -471,6 +542,13 @@ You can use the `.override` flag to force the svg to be inserted into the tree.
 
 ```zig
 Svg(.{ .svg = svg_string }).end();
+Svg(.{ .svg = large_svg, .override = true }).end();   // Allow over 2 KB
+
+// SVG colours
+Svg(.{ .svg = svg_string })
+    .fill(.palette(.tint))
+    .stroke(.palette(.text_color))
+    .end();
 ```
 
 ### Graphic
@@ -512,7 +590,7 @@ Form(onSubmit, .{... args ...})
             .placeholder("Password")
             .width(.percent(100))
             .end();
-        Button(submit)
+        Button(submit, .{})
             .children({
                 Text("Submit").end();
             });
@@ -522,7 +600,7 @@ Form(onSubmit, .{... args ...})
 ### Video
 
 ```zig
-Video(.{
+Video(&.{   // a pointer that outlives the render
     .src = "/assets/video.mp4",
     .autoplay = true,
     .muted = true,
@@ -583,6 +661,45 @@ Code("npm install vapor")
     .end();
 ```
 
+### Table
+
+```zig
+Table().children({
+    TableHead().children({
+        TableRow().children({
+            TableHeader().children({ Text("Name").end(); });
+        });
+    });
+    TableBody().children({
+        for (rows) |row| {
+            TableRow().children({
+                TableCell().children({ Text(row.name).end(); });
+            });
+        }
+    });
+});
+```
+
+### Layer
+
+Renders a container into a top-level layer (`.tooltip`, `.popover`, `.modal`, `.toast`) so it stacks above the page. It moves into the page element with id `layer-<name>`; without one, it renders in place.
+
+```zig
+Layer(.modal).children({
+    Text("Above everything").end();
+});
+```
+
+### Iframe & FieldSet
+
+```zig
+Iframe("/playground.html").id("playground-frame").end();
+
+FieldSet().children({
+    TextField(.string).bind(&name).fieldName("name").end();
+});
+```
+
 ### Null
 
 This inserts a element, but does not render it, for example if you want to conditionally render an elemwent, since
@@ -596,7 +713,7 @@ Using Null will prevent this by substituting the element with a ghost element, s
 But Nulls does not get inserted into the DOM.
 
 ```zig
-Null().end();
+Null();   // Returns nothing: no .end()
 ```
 
 `Null` is used is special circumstances, and is typically not needed. A simple solution to the above problem is to just have a wrapper element around the conditional element.
@@ -612,7 +729,7 @@ Box().children({
 if (condition) {
     Text("Hello").end();
 } else {
-    Null().end();
+    Null();
 }
 ```
 
@@ -637,6 +754,7 @@ if (condition) {
 .layout(.x_between_center)    // Space between, center vertical
 .layout(.x_even_center)       // Space evenly, center vertical
 .layout(.y_between)           // Vertical space between
+.center()                     // Same as .layout(.center)
 ```
 
 ### Sizing
@@ -650,6 +768,13 @@ if (condition) {
 .height(.px(100))
 .height(.percent(50))
 .height(.auto)
+
+// Limits (.px and .percent only)
+// width, minWidth and maxWidth share one slot: the last call wins
+.minWidth(.px(200))
+.maxWidth(.percent(100))
+.minHeight(.px(100))
+.maxHeight(.percent(50))
 
 // Shorthand
 .hw(.px(100), .px(200))       // height, width
@@ -665,14 +790,21 @@ if (condition) {
 .padding(.all(20))            // All sides
 .padding(.horizontal(16))     // Left & right
 .padding(.vertical(12))       // Top & bottom
-.padding(.xy(20, 10)) // top, bottom, left, right
+.padding(.xy(20, 10))         // left & right 20, top & bottom 10
 .padding(.vertical(12))         // top, bottom
 .padding(.xy(12, 12))         // horizontal, vertical
+.padding(.{ .left = 12, .top = 4 })   // Named sides
 .margin(.all(8))
 .margin(.{ .bottom = 16 })               // Bottom only
 .margin(.{ .top = 16 })               // Top only
 .margin(.{ .left = 8 })                // Left only
 .margin(.{ .right = 8 })                // Right only
+
+// One side, keeping the others (set after .padding/.margin)
+.pl(8)  .pr(8)  .pt(8)  .pb(8)        // Padding left/right/top/bottom
+.padX(16)  .padY(8)                   // Padding left & right / top & bottom
+.mt(8)  .mb(8)  .ml(8)  .mr(8)        // Margin (negative allowed)
+.mx(16)  .my(8)                       // Margin left & right / top & bottom
 ```
 
 ### Direction & Wrapping
@@ -693,7 +825,7 @@ if (condition) {
 .palette(.background)
 .palette(.border_color)
 .hex("#FF5733")               // Hex color
-.rgba(255, 87, 51, 255)       // RGBA
+.rgba(255, 87, 51, 1)         // RGBA, alpha 0 to 1
 .rgb(255, 87, 51)             // RGB
 .white
 .black
@@ -716,8 +848,10 @@ if (condition) {
 .border(.thin(.palette(.border_color)))
 .border(.round(.palette(.border_color), .all(8)))
 .border(.solid(.all(2), .palette(.tint), .all(12)))
-.border(.bottom(.palette(.border_color)))
-.border(.top(.palette(.border_color)))
+.border(.bottom(1, .palette(.border_color)))   // thickness, color
+.border(.top(1, .palette(.border_color)))
+.borderStyle(.dashed)                          // keeps thickness & color
+.radius(.all(8))                               // keeps the other settings
 ```
 
 ### Shadows
@@ -725,12 +859,7 @@ if (condition) {
 ```zig
 .shadow(.card(.hex("#00000033")))
 .shadow(.glow(30, .transparentize(.black, 0.1)))
-.shadow(.{
-    .top = 4,
-    .spread = 2,
-    .blur = 6,
-    .color = .transparentize(.black, 0.05),
-})
+.shadow(.dropShadow(0, 4, 6, 2, .transparentize(.black, 0.05)))  // x, y, blur, spread
 ```
 
 ### Typography
@@ -743,6 +872,10 @@ if (condition) {
 .fontFamily("Montserrat")
 .textDecoration(.none)
 .textDecoration(.underline)
+.noDecoration()                        // Same as .textDecoration(.none)
+.bold()                                // Weight 700
+.fontStyle(.italic)
+.textColor(.white)
 ```
 
 ### Positioning
@@ -753,6 +886,8 @@ if (condition) {
 .pos(.fixed)
 .pos(.tl(.px(0), .px(0), .absolute))   // top, left, position
 .pos(.tr(.px(0), .px(0), .absolute))   // top, right, position
+.pos(.full(.fixed))                    // All four sides at 0
+.pos(.{ .type = .absolute, .top = .px(0), .right = .px(0) })
 .zIndex(100)
 ```
 
@@ -761,6 +896,7 @@ if (condition) {
 ```zig
 .cursor(.pointer)
 .cursor(.default)
+.pointer()                             // Same as .cursor(.pointer)
 .hoverScale()
 .hoverBackground(.palette(.tint))
 .hoverText(.white)
@@ -769,8 +905,34 @@ if (condition) {
     .text_color = .white,
     .transform = .scaleDecimal(1.1),
 })
-.duration(200)                         // Transition duration (ms)
+.hoverTarget("icon", .{ .text_color = .white })  // Styles descendants with .class("icon")
+.focusVisible(.{ .background = .palette(.surface) })  // Keyboard focus (:focus-visible)
+.focusRing(.palette(.tint))            // .focusVisible(.ring(color)): 2px ring, 2px out
+.duration(200)                         // Transition duration (ms); animates the look only
 ```
+
+`.interaction(...)` was removed in 3.9.0: use `.hover(...)`, `.hoverScale()`, `.hoverBackground(...)`, `.hoverText(...)` and, for focus, `.focusVisible(...)` / `.focusRing(...)`.
+
+### Transitions
+
+`.duration(ms)`, or a `.transition(...)` that names no property, animates how an element looks (colours, opacity, shadow, corners, transform, filters), not its size, position or spacing. Name what should animate:
+
+```zig
+.transition(.{ .properties = &.{ .look, .width }, .duration = 200 })   // looks, and width
+.transition(.{ .properties = &.{ .opacity, .border_radius }, .duration = 200 })
+.transition(.{ .properties = &.{.layout}, .duration = 200 })   // size, spacing and place
+.transition(.{ .properties = &.{.all}, .duration = 200, .timing = .easeOut, .delay = 50 })
+.morph(true)                            // Animate style changes when the element is reused
+```
+
+| Property                                      | Animates                                                      |
+| --------------------------------------------- | ------------------------------------------------------------- |
+| `.look`                                       | Colours, opacity, shadow, corners, transform, filters (default) |
+| `.layout`                                     | Width/height and limits, padding, margin, gap, border width, top/right/bottom/left |
+| `.all`                                        | Every property                                                |
+| `.border_radius`, `.box_shadow`, `.translate`, `.rotate`, ... | The CSS property of that name in snake_case     |
+
+Deprecated (still work): `.none` → `.look`, `.linear` → `.all`, `.x_position` / `.y_position` → `.translate`, `.rotation` → `.rotate`, `TransitionProperty.css()` → `names()`.
 
 ### Scroll
 
@@ -779,6 +941,7 @@ if (condition) {
 .scroll(.scrollX())                   // Horizontal scroll
 .scroll(.none())                       // No scroll
 .scroll(.{ .x = .scroll, .y = .hidden }) // x scroll, y hidden
+.showScrollBar(false)                  // Hide the scroll bar
 ```
 
 ---
@@ -800,11 +963,14 @@ const button_style = Vapor.Style{
         .text_color = .white,
     },
     .transition = .{ .duration = 200 },
-    .interactive = .{ .hover = .{ .transform = .scale() } },
+    .interactive = .{
+        .hover = .{ .transform = .scale() },
+        .focus_visible = .ring(.palette(.tint)),   // Keyboard focus
+    },
 };
 
 // Apply with .style()
-Button(action).style(&button_style).children({
+Button(action, .{}).style(&button_style).children({
     Text("Click").end();
 });
 
@@ -837,6 +1003,14 @@ Box()
 
 // Later
 Vapor.scrollIntoView("main-content", .{ .block = .start });
+
+// Id from a source location
+Box().src(@src()).children({ /* ... */ });
+
+// Read an element's id: the one set with .id, or the generated one
+const panel = Box();
+const uuid = panel.getUUID();
+panel.children({ /* ... */ });
 ```
 
 ### CSS Classes
@@ -851,6 +1025,40 @@ Box()
 // Dynamic class name
 Box()
     .classFmt("item-{d}", .{index})
+    .children({ /* ... */ });
+```
+
+### Attributes
+
+Use `.attribute(name, value)` for an HTML attribute Vapor has no call for (`data-*`, `title`, `inputmode`, ...). Written in prerendered pages too; one a render leaves out is removed. Not for `on*`, `id`, `class`, `style`, `href` or `src`; roles and `aria-*` go in `.a11y`. On element builders and `TextField`.
+
+```zig
+Box()
+    .attribute("data-state", if (open) "open" else "closed")
+    .attribute("title", "Drag to reorder")
+    .children({ /* ... */ });
+
+// Form field name (name attribute)
+TextField(.email).bind(&email).fieldName("email").end();
+```
+
+### Accessibility
+
+```zig
+Box()
+    .role(.dialog)
+    .ariaLabel("Settings")
+    .ariaExpanded(open)
+    .ariaSelected(selected)
+    .ariaControls("menu-panel")             // id of the element it controls
+    .ariaActiveDescendant(active_id)        // null clears it
+    .ariaHidden(true)
+    .tabIndex(0)                            // -1: focusable only from code
+    .children({ /* ... */ });
+
+// All at once
+Box()
+    .a11y(.{ .role = .navigation, .label = "Main", .expanded = false })
     .children({ /* ... */ });
 ```
 
@@ -882,6 +1090,8 @@ Box()
 
 Use `.inherit()` to specify which style fields should be inherited from the parent's computed style.
 
+> **Note:** Not implemented yet: the fields are recorded but nothing applies them. See `.inheritHover()`.
+
 ```zig
 Text("Inherited color")
     .inherit(&.{ .text_color, .font_size })
@@ -890,7 +1100,7 @@ Text("Inherited color")
 
 ### inheritHover
 
-Same as `.inherit()` but applies to the element's hover state, pulling from the parent's hover styles.
+While the parent is hovered, the element takes the listed fields (border, colour, ...) from the parent's `.hover(...)` style.
 
 ```zig
 Box()
@@ -910,7 +1120,7 @@ Box()
     .children({ /* ... */ });
 
 // Disabled state pattern
-Button(action)
+Button(action, .{})
     .opacity(if (disabled) 0.4 else 1.0)
     .cursor(if (disabled) .default else .pointer)
     .children({
@@ -943,25 +1153,36 @@ Box()
 
 // Transform origin for animations
 Box()
-    .transformOrigin(.{ .x = .center, .y = .top })
+    .transformOrigin(.top)   // .top, .bottom, .left, .right, .top_center, .center_left, ...
     .children({ /* ... */ });
 ```
 
 ### Outline
 
 ```zig
-// Focus ring pattern
+// Outline style and colour; unlike a border, it takes no space
 TextField(.string)
     .bind(&text)
-    .outline(.{ .color = .palette(.tint), .width = 2, .offset = 2 })
+    .outline(.solid, .palette(.tint))
     .end();
+
+// Focus ring pattern: shown only while the element has keyboard focus
+TextField(.string)
+    .bind(&text)
+    .focusRing(.palette(.tint))
+    .end();
+
+// Custom focus style; width and offset in pixels
+Button(action, .{})
+    .focusVisible(.{ .outline = .dashed, .outline_color = .palette(.tint), .outline_width = 3, .outline_offset = 1 })
+    .children({ /* ... */ });
 ```
 
 ---
 
 ## Multi-Column Layout
 
-Use `.columns()` to set a CSS multi-column layout on a container.
+Use `.columns()` to lay children out `n` to a row: a child with a percentage width takes that share of the row, less its part of the `spacing`.
 
 ```zig
 Box()
@@ -981,17 +1202,17 @@ Box()
 
 ## Aspect Ratio
 
-Lock an element to a specific aspect ratio.
+Lock an element to a specific aspect ratio: `.square` (1 / 1), `.portrait` (3 / 4), `.landscape` (16 / 9) or `.none`.
 
 ```zig
 Image(.{ .src = "/hero.jpg" })
-    .aspectRatio(.{ .width = 16, .height = 9 })
+    .aspectRatio(.landscape)
     .width(.percent(100))
     .end();
 
 // Square
 Box()
-    .aspectRatio(.{ .width = 1, .height = 1 })
+    .aspectRatio(.square)
     .width(.px(200))
     .background(.palette(.surface))
     .children({ /* ... */ });
@@ -1001,7 +1222,7 @@ Box()
 
 ## Edges
 
-The `.edges()` method applies a named edge style (defined in your theme or style system).
+The `.edges()` method draws the edge lines registered under a tag (see `Vapor.Edges`). `null` leaves the element unchanged.
 
 ```zig
 Box()
@@ -1033,6 +1254,28 @@ if (!should_hide) {
     });
 }
 ```
+
+---
+
+## Screen Sizes
+
+`.mobile` is narrower than 768px, `.tablet` 768px and wider, `.desktop` 1024px and wider. These are CSS, so prerendered pages are right on every screen and they follow rotation and resizing. Prefer them to branching on `Vapor.isMobile()`, which the static generator always answers false.
+
+```zig
+// Show or hide by screen size
+Button(openMenu, .{}).showOn(.mobile).children({ /* ... */ });   // phones only
+Row().showOn(.tablet).children({ /* ... */ });                   // the full nav
+Box().hideOn(.mobile).children({ /* ... */ });
+
+// Style overrides for one screen size (call once per platform)
+Stack()
+    .width(.percent(50))
+    .responsive(.mobile, .{ .size = .w(.percent(100)) })     // full width on phones
+    .responsive(.tablet, .{ .padding = .all(24), .direction = .row })
+    .children({ /* ... */ });
+```
+
+An override can change size, padding, margin, direction, gap, wrapping, scrolling, layout and visual styles such as font size; it writes only what it sets.
 
 ---
 
@@ -1075,6 +1318,14 @@ Box()
 Box()
     .layer(.dot(0.5, 20, .white))
     .children({ /* ... */ });
+
+Box()
+    .layer(.gradient(.linear, .to_bottom, &.{ .palette(.tint), .transparent }))  // or .radial, .deg(45)
+    .children({ /* ... */ });
+
+Box()
+    .layer(.line(1, 10, .diagonal_up, .palette(.grid_color)))  // thickness, spacing, direction, color
+    .children({ /* ... */ });
 ```
 
 ### Multiple Layers
@@ -1100,7 +1351,7 @@ Box()
 ```zig
 // On change (TextField)
 TextField(.string)
-    .onChange(handleChange)
+    .onChange(handleChange, .{})
     .end();
 
 fn handleChange(evt: *Vapor.Event) void {
@@ -1110,8 +1361,8 @@ fn handleChange(evt: *Vapor.Event) void {
 
 // Hover events
 Box()
-    .onHover(handleHover)
-    .onLeave(handleLeave)
+    .onHover(handleHover, .{})
+    .onLeave(handleLeave, .{})
     .children({ /* ... */ });
 
 fn handleHover(_: *Vapor.Event) void {
@@ -1144,7 +1395,23 @@ fn handleFocus(id: []const u8, _: *Vapor.Event) void {
 fn handleBlur(id: []const u8, _: *Vapor.Event) void {
     // Do something
 }
+
+// Shorthands
+Box()
+    .onFocus(handleFocusEvt)                 // fn (*Vapor.Event) void
+    .onBlur(handleBlurEvt)
+    .onHoverCtx(handleHoverItem, .{item})    // mouseenter, with args
+    .ifMouseOver(handleOver, .{})            // mouseover and mouseout
+    .children({ /* ... */ });
+
+// Handlers that change no state: skip the rerender
+Box()
+    .onEvent(.pointermove, trackPointer, .{})
+    .cycle(false)
+    .children({ /* ... */ });
 ```
+
+After a handler runs, Vapor rerenders the page (unless `.cycle(false)`); call `Vapor.cycle()` to rerender from elsewhere.
 
 ### Draggable Elements
 
@@ -1158,8 +1425,7 @@ var drag_handle: Draggable = .{};
 
 fn render() void {
     Box()
-        .ref(&drag_handle.element)
-        .createDraggable(&drag_handle)
+        .createDraggable(&drag_handle)    // drag_handle must outlive the element
         .width(.px(100))
         .height(.px(100))
         .background(.palette(.tint))
@@ -1185,8 +1451,15 @@ fn handleDragStart(evt: *Vapor.Event) void {
 ### Global Events
 
 ```zig
+var key_listener: ?u32 = null;
+
 fn mount() void {
-    _ = Vapor.addGlobalListener(.keydown, handleKeyPress);
+    key_listener = Vapor.addGlobalListener(.keydown, handleKeyPress);
+    // With args: Vapor.addGlobalListenerCtx(.keydown, handleKeyCtx, .{&state})
+}
+
+fn unmount() void {
+    if (key_listener) |id| _ = Vapor.removeGlobalListener(.keydown, id);
 }
 
 fn handleKeyPress(evt: *Vapor.Event) void {
@@ -1215,6 +1488,25 @@ fn handleKeyPress(evt: *Vapor.Event) void {
 | `evt.shiftKey()`       | Check if shift pressed    |
 | `evt.ctrlKey()`        | Check if ctrl pressed     |
 | `evt.preventDefault()` | Prevent default action    |
+| `evt.altKey()`         | Check if alt pressed      |
+| `evt.float()`          | Get decimal input value   |
+| `evt.stopPropagation()` | Stop the event bubbling  |
+| `evt.clientX()`, `evt.clientY()` | Pointer position in the window |
+| `evt.formData(&form)`  | A `Form`'s fields, by `.fieldName` |
+
+### Element Listeners
+
+For listeners not tied to rendering (`scroll`, `pointermove` on one element). They stay across renders until removed or the element leaves the page, and do not rerender; call `Vapor.cycle()` when the page should change.
+
+```zig
+var panel: Vapor.Element = .{};          // bound with .ref(&panel)
+var scroll_listener: ?Vapor.Listener = null;
+
+fn mounted() void {
+    scroll_listener = panel.listen(.scroll, onScroll, .{});
+}
+// later: if (scroll_listener) |l| l.remove();
+```
 
 ---
 
@@ -1243,11 +1535,30 @@ fn render() void {
 }
 ```
 
+### Element Hooks
+
+```zig
+Box()
+    .onMount(focusFirst, .{})          // once the element is on the page
+    .onUpdate(onChanged, .{})          // when a render changes the element
+    .onDestroy(cleanup, .{})           // when it leaves the page
+    .onResize(onResize, .{})           // ResizeObserver
+    .children({ /* ... */ });
+
+fn onResize(entry: Vapor.Kit.ResizeEntry) void {
+    // entry has the new size
+}
+```
+
 ### Tree Hooks
 
 ```zig
 // Called after the virtual DOM is generated
 Vapor.onCommit(callback);
+
+// Once the current render is on the page
+Vapor.onMount(callback, .{});
+Vapor.onLayout(callback, .{});
 
 // Manual update cycle
 Vapor.cycle();
@@ -1260,7 +1571,7 @@ Vapor.cycle();
 ## Memory Arenas
 
 ```zig
-// Frame arena - freed each render cycle
+// Frame arena - freed two renders later
 const frame_alloc = Vapor.arena(.frame);
 const temp_string = Vapor.fmtln("Count: {d}", .{counter});
 
@@ -1272,9 +1583,10 @@ var page_items = view_alloc.alloc(Item, 100) catch unreachable;
 const persist_alloc = Vapor.arena(.persist);
 var app_state = persist_alloc.create(AppState) catch unreachable;
 
-// Scratch arena - manually managed
-const scratch_alloc = Vapor.arena(.scratch);
-// Free when done: scratch_alloc.free(ptr);
+// Shorthands
+const label = Vapor.frame.fmt("{d} items", .{count});   // frame arena
+const name = Vapor.dupe(user.name, .persist);           // copy into an arena
+const msg = Vapor.fmtArena("Hi {s}", .{name}, .view);
 
 // Dynamic arrays
 var items = Vapor.array(Item, .persist);
@@ -1341,7 +1653,6 @@ for (items.items, 0..) |item, i| {
 | `.persist` | Entire session     | User data, app state, settings           |
 | `.view`    | Until route change | Page-specific lists, search results      |
 | `.frame`   | Single render      | Temporary filtering, sorting for display |
-| `.scratch` | Manual control     | Advanced use cases                       |
 
 ### Complete Example: Todo List with Dynamic Array
 
@@ -1351,7 +1662,6 @@ const Vapor = @import("vapor");
 const Box = Vapor.Box;
 const Text = Vapor.Text;
 const Button = Vapor.Button;
-const ButtonCtx = Vapor.Button;
 const TextField = Vapor.TextField;
 const TextFmt = Vapor.TextFmt;
 
@@ -1402,7 +1712,7 @@ fn render() void {
             .placeholder("New todo...")
             .end();
 
-        Button(addTodo).children({
+        Button(addTodo, .{}).children({
             Text("Add").end();
         });
 
@@ -1593,7 +1903,14 @@ export fn init() void {
 
     // File-based routing
     Vapor.Page(.{ .src = @src() }, render, deinit);
+
+    // Rendered for any path no page matches. Without one, Vapor shows a
+    // built-in "Page not found" page (inside your layouts) with Go back and Home.
+    Vapor.Page(.{ .route = "/error" }, NotFoundPage, null);
 }
+
+// In UserPage's render, on /user/42
+const id = Vapor.routeParam("id") orelse "";   // "42"
 ```
 
 ### Navigation
@@ -1604,11 +1921,26 @@ fn navigate(url: []const u8) void {
 }
 
 // Usage
-Button(goHome).children({ Text("Home").end(); });
+Button(goHome, .{}).children({ Text("Home").end(); });
 
 fn goHome() void {
     Vapor.navigate("/");
 }
+
+Vapor.back();                          // Back one history entry
+Vapor.pushPath("/docs/intro");         // Add to history without navigating
+Vapor.redirect("https://example.com"); // Leave the app (full page load)
+Vapor.openTab("https://example.com");  // New tab
+Vapor.scrollTo(0, 0);                  // Scroll the window
+
+// Location
+const path = Vapor.currentPath();      // "/users/42", no trailing slash
+const query = Vapor.queryString();     // "?q=zig" or null
+const params = Vapor.queryParams();    // ?std.StringHashMap([]const u8)
+const here = Vapor.origin();           // "https://example.com"
+
+// Run before or after navigating to a route
+_ = Vapor.registerHook("/docs", beforeNavigate, .before);
 ```
 
 ### Layouts
@@ -1657,6 +1989,7 @@ const spin = Animation.init("spin")
 
 // Build in init
 fn init() void {
+    Animation.new();   // Once, before any .build(); without it build does nothing
     fadeIn.build();
     slideIn.build();
     spin.build();
@@ -1672,7 +2005,7 @@ Box()
     .children({ /* ... */ });
 
 // Hover animation
-Button(action)
+Button(action, .{})
     .hover(.{ .animation = "pulse" })
     .children({ /* ... */ });
 
@@ -1709,7 +2042,7 @@ Text("Loading")
 
 {#binded-elements}
 
-## Binded Elements
+## Element Handles
 
 ```zig
 var binded_box: Vapor.Element = .{};
@@ -1820,6 +2153,7 @@ const text = Vapor.fmtln("Count: {d}", .{counter});
 // Print to console
 std.log.debug("Debug: {s}", .{message});
 std.log.err("Error: {any}", .{err});
+Vapor.print(.info, "Loaded {d} items", .{count});   // Debug builds only
 ```
 
 ### DOM Utilities
@@ -1838,6 +2172,24 @@ if (Vapor.getComponentBounds(element_id)) |bounds| {
 
 // Query components
 const heading_ids = Vapor.queryComponentIds(.Heading) catch &.{};
+
+// Run once after a delay; arming the same name again replaces it
+Vapor.timeout("autosave", 1000, save, .{});
+
+// Screen size in the browser (the static generator always answers false)
+if (Vapor.isMobile()) { /* ... */ }
+```
+
+### Crash Reports
+
+When the app panics or traps, the runtime posts a JSON crash report (error and stack, element, route, the last 20 clicks/inputs/keys) to `url`. Off until called; call it in `init`, after `Vapor.init`. Each crash is sent once, at most 10 per page.
+
+```zig
+Vapor.reportErrors(.{
+    .url = "/errors/report",
+    .release = "1.4.2",          // optional
+    .environment = "production", // optional
+});
 ```
 
 ### File Operations
@@ -1847,6 +2199,31 @@ const File = Vapor.FileReader;
 
 // Download file
 File.downloadFile("data.json", json_content, .@"application/json");
+```
+
+### Release Build (build.zig)
+
+`addRelease` builds the site to deploy into `release/`, with the wasm, runtime and CSS named by their contents under `release/_vapor/`. Client-rendered unless you pass `.generate`.
+
+```zig
+const vapor = @import("vapor");
+
+const release = b.step("release", "Build the site to deploy");
+release.dependOn(vapor.addRelease(b, vapor_dep, .{
+    .wasm = release_exe,                 // built with .optimize = .ReleaseSmall
+    .generate = if (generate) b.addRunArtifact(generator_exe) else null,
+    .copy = &.{"robots.txt"},
+}));
+```
+
+### Playground Frames
+
+A page with `<html data-vapor-boot="playground">` runs the wasm its parent posts instead of fetching it, renders the build's `/` page, and reports `playground-loaded` or `playground-error` to its parent.
+
+```zig
+// Host
+Vapor.Iframe("/playground.html").id("playground-frame").end();
+Vapor.Wasm.runPlaygroundWasm(url.ptr, url.len);
 ```
 
 ---
@@ -1863,7 +2240,7 @@ File.downloadFile("data.json", json_content, .@"application/json");
 | `.children({ ... })`                                 | Block for child elements         |
 | `Button(fn, .{args})`                             | Button with context arguments    |
 | `.onEvent(.event, fn, .{args})`                   | Event handler with context       |
-| `Vapor.Hooks(.mounted, fn, .{})({ ... });` | Lifecycle hook                   |
+| `Vapor.Hooks(.{ .mounted = fn })({ ... });` | Lifecycle hook                   |
 | `for (items) \|item\| { ... }`                       | Loop over items                  |
 | `if (cond) { ... }`                                  | Conditional render               |
 
@@ -1883,7 +2260,7 @@ if (show_modal) {
         .zIndex(999)
         .background(.transparentize(.black, 0.5))
         .children({
-            Button(closeModal).size(.full).end();
+            Button(closeModal, .{}).size(.full).end();
         });
 
     // Modal content
@@ -1914,7 +2291,7 @@ fn toggleDropdown() void {
 
 fn render() void {
     Box().pos(.relative).children({
-        Button(toggleDropdown).children({
+        Button(toggleDropdown, .{}).children({
             Text("Select Option").end();
         });
 
@@ -1975,7 +2352,7 @@ fn render() void {
         if (error_message) |err| {
             Text(err).font(12, 400, .hex("#FF0000")).end();
         }
-        Button(submit).children({
+        Button(submit, .{}).children({
             Text("Submit").end();
         });
     });
@@ -2015,6 +2392,9 @@ Text("Static string that never changes")
 | `Box()`                        | Yes               | Generic flex container        |
 | `Stack()`                      | Yes               | Vertical flex container       |
 | `Center()`                     | Yes               | Centered flex container       |
+| `Row()`                        | Yes               | Row flex container (as `Box`) |
+| `Collapse(open)`               | Yes               | Animated open/shut container  |
+| `Layer(layer_type)`            | Yes               | Container in a top-level layer |
 | `Text(value)`                  | No                | Text display                  |
 | `TextFmt(fmt, args)`           | No                | Formatted text                |
 | `Number(value)`                | No                | Numeric display               |
@@ -2022,8 +2402,9 @@ Text("Static string that never changes")
 | `Code(value)`                  | No                | Monospace code text           |
 | `Html(text)`                   | No                | Raw HTML insertion            |
 | `Heading(level, text)`         | No                | Semantic heading (h1–h6)      |
-| `Button(callback)`             | Yes               | Button with handler           |
+| `Button(callback, .{})`        | Yes               | Button with handler           |
 | `Button(callback, .{args})` | Yes               | Button with handler, and args |
+| `SubmitButton()`               | Yes               | Submit button for a `Form`    |
 | `TextField(field_type)`        | No                | Text field with type          |
 | `TextArea()`                   | No                | Text area                     |
 | `Spacer(height (px))`          | No                | Simple Spacer                 |
@@ -2031,6 +2412,8 @@ Text("Static string that never changes")
 | `Icon(token)`                  | No                | Icon from icon token set      |
 | `Svg(opts)`                    | No                | Inline SVG                    |
 | `Graphic(opts)`                | No                | Lazy-loaded SVG               |
+| `Divider(width (px))`          | No                | Bar that fills the height     |
+| `Iframe(src)`                  | No                | Iframe element                |
 | `Spacer(val)`                  | No                | Fixed-height spacer           |
 | `Link(opts)`                   | Yes               | Internal navigation link      |
 | `RedirectLink(opts)`           | Yes               | External redirect link        |
@@ -2038,9 +2421,14 @@ Text("Static string that never changes")
 | `ListItem()`                   | Yes               | List item                     |
 | `Section()`                    | Yes               | Intersection observer section |
 | `Form(fn, args)`               | Yes               | Form with submit handler      |
+| `FieldSet()`                   | Yes               | Groups form controls          |
+| `Table()`                      | Yes               | Table; nest `TableHead`/`TableBody` |
+| `TableHead()`, `TableBody()`   | Yes               | `<thead>`, `<tbody>`          |
+| `TableRow()`                   | Yes               | Table row                     |
+| `TableHeader()`, `TableCell()` | Yes               | `<th>`, `<td>`                |
 | `Anchor(name)`                 | Yes               | Anchor positioning target     |
 | `Video(opts)`                  | No                | Video element                 |
-| `Null()`                       | No                | Ghost placeholder element     |
+| `Null()`                       | No                | Ghost placeholder (no `.end()`) |
 
 ### Terminators (Finalize the component)
 
@@ -2050,3 +2438,7 @@ Text("Static string that never changes")
 | `.children({ })` | Finalize with child block (containers only)            |
 | `.style(&s)`     | Apply style struct, then use `.children()` or `.end()` |
 | `.items(tuple)`  | Finalize with inline child tuple                       |
+| `.child(item)`   | Finalize with exactly one child builder                |
+| `.close()`       | Finalize without children, same as `.children({})`     |
+| `.clone()`       | Render a copy of this built element and its subtree    |
+| `.plain()`       | Finish a `TextField` without any style                 |

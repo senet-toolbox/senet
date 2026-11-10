@@ -2,7 +2,7 @@ const std = @import("std");
 const Vapor = @import("vapor");
 const Text = Vapor.Text;
 const Row = Vapor.Row;
-const ButtonCtx = Vapor.CtxButton;
+const ButtonCtx = Vapor.Button;
 const Button = Vapor.Button;
 const Anchor = Vapor.Anchor;
 

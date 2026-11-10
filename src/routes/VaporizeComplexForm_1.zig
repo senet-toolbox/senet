@@ -70,11 +70,11 @@ fn CountryComponent(_: *CheckoutForm, _: ?ValidationError) void {
 }
 
 fn sameAsBilling(form: *CheckoutForm) void {
-    Vapor.print("sameAsBilling {any}", .{form.shipping_details.shipping_same_as_billing.value});
+    Vapor.print(.info, "sameAsBilling {any}", .{form.shipping_details.shipping_same_as_billing.value});
 }
 
 fn onSubmit(form: CheckoutForm) void {
-    Vapor.print("Submitted {any}", .{form});
+    Vapor.print(.info, "Submitted {any}", .{form});
 }
 
 const FormCheckout = Compiler.vaporize.Form(CheckoutForm);

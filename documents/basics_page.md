@@ -165,7 +165,7 @@ const Text = Vapor.Text;
 var text: []const u8 = "";
 pub fn init() void {
     text = "Welcome to Vapor!";
-    Page(.{ .route = "/home" }, render, null);
+    Vapor.Page(.{ .route = "/home" }, render, null);
 }
 
 fn render() void {

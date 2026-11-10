@@ -302,7 +302,7 @@ pub fn render() void {
     Box().layout(.center).spacing(16).children({
         Text(message).font(18, 400, .black).end();
 
-        Button(handleclick).children({
+        Button(handleclick, .{}).children({
             Text("click me").font(16, 700, .white).end();
         });
 

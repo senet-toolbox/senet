@@ -15,8 +15,7 @@ const bounce_animation = Animation.init("bounce")
         .prop(.scale, 1, 1.1)
         .duration(300)
         .easing(.easeOutBack)
-        .iterations(2)
-        .build();
+        .iterations(2);
 
 
 fn init() void {
@@ -451,7 +450,7 @@ export fn init() void {
 }
 
 fn render() void {
-    // use animation pointers for enter/exit
+    // pass the animation names for enter/exit
     Row()
         .animationEnter("toast-enter")
         .animationExit("toast-exit")
@@ -484,6 +483,55 @@ fn render() void {
         .pos(.tr(.px(top_offset), .px(0), .absolute))
         .children({
             Text("smooth transitions!").end();
+    });
+}
+```
+
+`.duration(ms)` is the short form. It animates how an element looks (colours, opacity, shadow, corners, transform and filters) over `ms` milliseconds,
+and so does a `.transition(...)` that names no properties. Size, position and spacing do **not** animate unless you name them;
+otherwise they would animate whenever an element is reused for other content, or the window crosses a breakpoint.
+
+```zig
+Row().background(row_color).duration(150).children({ ... }); // the colour fades
+
+Row()
+    .transition(.{ .properties = &.{ .look, .width }, .duration = 200 }) // looks, and width
+    .width(.px(sidebar_width))
+    .children({ ... });
+
+.transition(.{ .properties = &.{ .opacity, .border_radius }, .duration = 200 })
+.transition(.{ .properties = &.{.layout}, .duration = 200 }) // size, spacing and place
+.transition(.{ .properties = &.{.all}, .duration = 200 })    // everything
+```
+
+Each property is its css name in snake_case: `.border_radius` animates `border-radius`, `.stroke_dashoffset` animates `stroke-dashoffset`.
+Three of them are groups:
+
+- `.look` - colours, opacity, shadow, corners, outline, transform and filters (what `.duration(ms)` animates)
+- `.layout` - width and height and their limits, padding, margin, gap, border width, top/right/bottom/left
+- `.all` - every property
+
+A property listed twice, directly or through a group, is animated once.
+The older names `.none`, `.linear`, `.x_position`, `.y_position` and `.rotation` still compile, but are deprecated: use `.look`, `.all`, `.translate` and `.rotate`.
+
+`.transition(...)` takes `.properties`, `.duration` (ms, default 300), `.timing` (an easing, default `.ease`) and `.delay` (ms).
+`.duration(ms)` replaces any `.transition(...)` set before it.
+
+{#collapse}
+
+### Opening and closing
+
+`Vapor.Collapse(open)` is a box that animates open to its content's height, whatever that is, and shut to nothing, over 150ms, without moving its content.
+Shut, its content leaves the tab order and is hidden from screen readers. Style it like a `Box`: the calls apply to the content, so its padding folds away too.
+
+```zig
+const Collapse = Vapor.Collapse;
+
+fn render() void {
+    Collapse(item.is_open)
+        .padding(.all(12))
+        .children({
+            Text(item.answer).end();
     });
 }
 ```
@@ -561,7 +609,7 @@ fn toggleModal() void {
 
 fn render() void {
     Center().children({
-        Button(toggleModal)
+        Button(toggleModal, .{})
             .hover(.{ .animation_name = "buttonHover" })
             .children({
                 Text("toggle modal").end();
@@ -645,7 +693,7 @@ fn render() void {
 
 7. **use appropriate easing** - `.easeOut` for entrances, `.easeIn` for exits, `.easeInOut` for state changes
 
-8. **use animation pointers for enter/exit** - pass `&animation` to `.animationEnter()` and `.animationExit()`
+8. **refer to animations by name** - `.animationEnter()`, `.animationExit()` and `.animation()` take the name given to `Animation.init()`, e.g. `.animationEnter("fadeIn")`
 
 ```zig
 const Vapor = @import("vapor");
@@ -675,7 +723,7 @@ fn init() void {
 }
 
 fn render() void {
-    // ✅ use pointer for animationEnter/Exit
+    // ✅ refer to the animations by name
     Row()
         .animationEnter("fadeIn")
         .animationExit("fadeOut")

@@ -192,6 +192,8 @@ pub const menu_items: []const MenuItem = &.{
         .link = "/docs/vapor/concepts/project",
         .sections = &.{
             &.{ .title = "Project Structure", .link = "project-structure" },
+            &.{ .title = "Testing Your App", .link = "testing" },
+            &.{ .title = "Releasing", .link = "releasing" },
         },
         .icon = .diagram_3,
         .tags = &.{
@@ -217,6 +219,10 @@ pub const menu_items: []const MenuItem = &.{
         .sections = &.{
             &.{ .title = "Routing", .link = "routing" },
             &.{ .title = "Page()", .link = "page-sample" },
+            &.{ .title = "Dynamic Routes", .link = "dynamic-routes" },
+            &.{ .title = "Moving Between Pages", .link = "navigation" },
+            &.{ .title = "History and Scrolling", .link = "history-scrolling" },
+            &.{ .title = "Not Found and /error", .link = "not-found" },
         },
         .icon = .signpost, // Signpost for navigation/routing
         .tags = &.{
@@ -244,6 +250,9 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Taking it further", .link = "taking-it-even-further" },
             &.{ .title = "Structs powerful!", .link = "structs-are-insanely-powerful" },
             &.{ .title = "Code Block", .link = "code-block" },
+            &.{ .title = "Hover and Focus", .link = "hover-and-focus" },
+            &.{ .title = "Screen Sizes", .link = "screen-sizes" },
+            &.{ .title = "Other Attributes", .link = "attributes" },
         },
         .icon = .paint_bucket, // Circular arrows for reactive updates
     },
@@ -315,6 +324,9 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "String Slices Are References, Not Copies", .link = "string-slice-gotcha" },
             &.{ .title = "Event Handler Signatures", .link = "event-handler-gotcha" },
             &.{ .title = "State Inside Render Functions", .link = "state-in-render-gotcha" },
+            &.{ .title = "Width Limits Share a Slot", .link = "width-slot-gotcha" },
+            &.{ .title = "Duration Doesn't Animate Size", .link = "duration-size-gotcha" },
+            &.{ .title = "isMobile() When Prerendered", .link = "is-mobile-gotcha" },
         },
     },
 
@@ -346,6 +358,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Presets", .link = "presets" },
             &.{ .title = "Exit Animations", .link = "exit-animations" },
             &.{ .title = "Transitions", .link = "transitions" },
+            &.{ .title = "Opening and Closing", .link = "collapse" },
             &.{ .title = "Complete Example", .link = "complete-example" },
             &.{ .title = "API Reference", .link = "api-reference" },
             &.{ .title = "Best Practices", .link = "best-practices" },
@@ -423,6 +436,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Cancel", .link = "cancel-release" },
             &.{ .title = "Post", .link = "post" },
             &.{ .title = "Debugging & Mocking", .link = "debugging" },
+            &.{ .title = "Crash Reports", .link = "crash-reports" },
         },
     },
     MenuItem{
@@ -434,6 +448,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Events and Handlers", .link = "events-and-handlers" },
             &.{ .title = "Basic event listener", .link = "basic-event-listener" },
             &.{ .title = "Binded event listener", .link = "binded-event-listener" },
+            &.{ .title = "Listeners Outside Rendering", .link = "element-listeners" },
             &.{ .title = "Type safety", .link = "type-safety" },
             &.{ .title = "Field saftey", .link = "field-saftey" },
         },
@@ -586,7 +601,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Dynamic Arrays", .link = "dynamic-arrays" },
             &.{ .title = "Routing", .link = "routing" },
             &.{ .title = "Animations", .link = "animations" },
-            &.{ .title = "Binded Elements", .link = "binded-elements" },
+            &.{ .title = "Element Handles", .link = "binded-elements" },
             &.{ .title = "Conditionals and Loops", .link = "conditionals-and-loops" },
             &.{ .title = "Utility Functions", .link = "utility-functions" },
             &.{ .title = "Quick Syntax Reference", .link = "quick-syntax-reference" },

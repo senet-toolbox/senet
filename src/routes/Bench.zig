@@ -4,7 +4,7 @@ const Vapor = @import("vapor");
 const Row = Vapor.Row;
 const Text = Vapor.Text;
 const Button = Vapor.Button;
-const ButtonCtx = Vapor.CtxButton;
+const ButtonCtx = Vapor.Button;
 
 // --- DATA MODEL ---
 const Row = struct {

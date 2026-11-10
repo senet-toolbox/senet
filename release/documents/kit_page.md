@@ -1,6 +1,6 @@
 # Kit
 
-Vapor Kit is a utilities module: parsing, URL encoding/decoding, throttling and observers. HTTP requests live at the root as `Vapor.fetch` (types under `Vapor.Fetch`), and navigation as `Vapor.navigate`; fetching is documented here.
+Vapor Kit is a utilities module: parsing, URL encoding/decoding, throttling and observers. HTTP requests live at the root as `Vapor.fetch` (types under `Vapor.Fetch`), and navigation as `Vapor.navigate` (see Routing); fetching and crash reports are documented here.
 
 {#fetch}
 
@@ -164,7 +164,7 @@ How long a `*Fetch.Request` stays valid depends on how the request is keyed. Thi
 
 ### Deduplication and keys
 
-A request is identified by `(url, method)`, plus an optional `key`. Calling `fetch` again with the same identity returns the **same** `*Fetch` and shares its state and last result — you don't get a second independent request.
+A request is identified by `(url, method)`, plus an optional `key`. Calling `fetch` again with the same identity returns the **same** `*Fetch.Request` and shares its state and last result — you don't get a second independent request.
 
 The default behavior is chosen per method, because the cost of getting it wrong is asymmetric — a redundant read is cheap, but a silently-dropped write is a real bug:
 
@@ -267,6 +267,7 @@ pub const Mock = union(enum) {
     infinite_loading,              // stays in .loading forever
     error_response: ErrorResponse, // force an error
     ok_response: Response,         // force a success
+    delay: Delay,                  // real request, sent after .{ .ms = n } or .{ .secs = n }
 };
 ```
 
@@ -327,3 +328,25 @@ fn getTodo() void {
 ```
 
 Mocked responses are delivered synchronously: the callback fires immediately during `handle`, and `state()` / `response()` reflect the mock right away.
+
+**Delay a real request**, to see a slow network: `f.mock = .{ .delay = .{ .ms = 2000 } };` sends the request two seconds after `handle`.
+
+{#crash-reports}
+
+## Crash reports
+
+`Vapor.reportErrors` has the runtime post a report when the app panics or traps. It is off until called; call it in `init`, after `Vapor.init`:
+
+```zig
+pub export fn init() void {
+    Vapor.init(.{});
+    Vapor.reportErrors(.{
+        .url = "/errors/report",     // your backend's route, or a full URL
+        .release = "3f2a1c9",        // a version or commit, kept with each report
+        .environment = "production",
+    });
+    // ... pages
+}
+```
+
+The report is JSON in the shape [reverb-errors](https://github.com/senet-toolbox/reverb-errors) records: the error and its stack, a panic's message, the element whose callback crashed, the route and URL, the last 20 clicks, inputs and key presses (types and element ids only), and a session id per page load. The JS runtime builds and sends it, never the wasm that crashed. Each crash is sent once, and a page sends at most 10. The body is sent as `text/plain`, so a backend on another origin needs no CORS preflight.

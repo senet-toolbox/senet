@@ -53,7 +53,7 @@ pub const LifeCycle = struct {
     /// any subsequent children will reference this node as their parent.
     pub fn open(elem_decl: ElementDecl) ?*UINode {
         const ui_node = current_ctx.open(elem_decl) catch |err| {
-            println("{any}\n", .{err});
+            report.err("{any}", .{err});
             return null;
         };
         return ui_node;
@@ -91,7 +91,7 @@ This process relies on three functions: `open`, `configure`, and `close`.
 
 ```zig
 Box().center().children({
-    Text("Hello");
+    Text("Hello").end();
 });
 ```
 
@@ -103,12 +103,12 @@ This Node is now the "Current Parent".
 The returned `Self` struct is the Builder struct itself, and now contains a pointer to the open `ui_node`.
 
 ```zig
-pub fn Box(value: anytype) Self {
+pub fn Box() Self {
     ///... implementation details
 
    const elem_decl = ElementDecl{
         .state_type = _state_type,
-        .elem_type = .Box,
+        .elem_type = .FlexBox,
     };
 
     const ui_node = LifeCycle.open(elem_decl) orelse {
@@ -117,7 +117,7 @@ pub fn Box(value: anytype) Self {
     };
 
     return Self{
-        ._elem_type = .Box,
+        ._elem_type = .FlexBox,
         ._ui_node = ui_node,
     };
 }
@@ -285,9 +285,9 @@ When you write:
 
 ```zig
 Box().children({
-    Text("Step 1");
-    Text("Step 2");
-    Text("Step 3");
+    Text("Step 1").end();
+    Text("Step 2").end();
+    Text("Step 3").end();
 });
 ```
 

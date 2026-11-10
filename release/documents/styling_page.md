@@ -114,11 +114,11 @@ _Think of it as a set of css classes, all being combined optimally, into multipl
 
 - `.direction(Direction)`
 
-- `.font(u16, ?u16, ?Color)`
+- `.font(u8, ?u16, ?Color)`
 
 - `.pos(Position)`
 
-- `.size(Sizing)`
+- `.size(Size)`
 
 - `.width(Sizing)`
 
@@ -132,7 +132,7 @@ _Think of it as a set of css classes, all being combined optimally, into multipl
 
 - `.border(Border)`
 
-- `.wrap(Wrap)`
+- `.wrap(FlexWrap)`
 
 - `.cursor(Cursor)`
 
@@ -140,23 +140,37 @@ _Think of it as a set of css classes, all being combined optimally, into multipl
 
 - `.hoverText(Color)`
 
+- `.hoverBackground(Color)`
+
+- `.hover(Visual)`
+
+- `.focusVisible(Visual)`
+
+- `.focusRing(Color)`
+
 - `.margin(Margin)`
 
-- `.radius(Radius)`
+- `.radius(BorderRadius)`
 
-- `.duration(Duration)`
+- `.duration(u32)`
 
 - `.listStyle(ListStyle)`
 
-- `.outline(Outline)`
+- `.outline(Outline, ?Color)`
 
 - `.fontStyle(FontStyle)`
 
-- `.resize(Resize)`
+- `.resize(Resize)` (TextField, TextArea)
 
 - `.hw(Sizing, Sizing)`
 
-- `ariaLabel([]const u8)`
+- `.responsive(Platform, ResponsiveStyle)`
+
+- `.hideOn(Platform)`, `.showOn(Platform)`
+
+- `.attribute([]const u8, []const u8)`
+
+- `.ariaLabel([]const u8)`
 
 - `ect...`
 
@@ -226,7 +240,7 @@ pub fn render() void {
         },
     };
 
-    Box.style(text_style).children({
+    Box().style(text_style).children({
         Text("hello there!").style(text_style).end();
         Text("...").style(&.{
             .visual = .{
@@ -250,9 +264,10 @@ The `.inlineStyle()` function allows you to pass a string of CSS, and apply it t
 var font_size: u32 = 24;
 var font_weight: u32 = 700;
 var theme: []const u8 = "--tint";
-var text_style: []const u8 = "font-size: {d}; font-weight: {d}; color: rgb(var({s}));";
+// the format string is comptime, like std.fmt; the arguments can be runtime values
+const text_style = "font-size: {d}px; font-weight: {d}; color: rgb(var({s}));";
 
-Box().inlineStyle("display: flex; justify-content: center, align-items: center, border-radius: 8px; border: 1px solid rgb(var(--tint)); background: transparent;", .{})
+Box().inlineStyle("display: flex; justify-content: center; align-items: center; border-radius: 8px; border: 1px solid rgb(var(--tint)); background: transparent;", .{})
     .children({
     Text("hello there!").end();
 });
@@ -270,7 +285,7 @@ Box().inlineStyle(text_style, .{font_size, font_weight, theme})
 A Typical CSS styled button requires the following styling
 
 ```css
-style="display: flex; justify-content: center, align-items: center, border-radius: 8px; border: 1px solid rgb(var(--tint)); background: transparent;"
+style="display: flex; justify-content: center; align-items: center; border-radius: 8px; border: 1px solid rgb(var(--tint)); background: transparent;"
 ```
 
 While in Vapor we can do the following,
@@ -297,6 +312,8 @@ when we create a new Vapor project, we get the following default methods:
 - visual `.pill(color: Color)`
 
 - visual `.bg(background: Color)`
+
+- visual `.ring(color: Color)`, a 2px focus ring (see [Hover and focus](#hover-and-focus))
 
 - color `.hex(hex_str: []const u8)`
 
@@ -361,9 +378,8 @@ pub const pill_button_base = Style{
     .child_gap = 8,
 };
 
-fn mergedstyle() style {
-    var base = pill_button_base;
-    return base.merge(style{
+fn mergedStyle() Style {
+    return pill_button_base.merge(Style{
         .visual = .{ .border = .thin(.hex("#e1e1e1")) },
     });
 }
@@ -393,12 +409,12 @@ fn samples() void {
         Text("top left text").fontSize(14).end();
     });
 
-    Button(clicked).style(&pill_button_base).children({
+    Button(clicked, .{}).style(&pill_button_base).children({
         Text("click me").fontSize(18).end();
     });
 
     // here we merge the pill style,
-    Button(clicked).style(&mergedStyle()).children({
+    Button(clicked, .{}).style(&mergedStyle()).children({
         Text("click me").fontSize(18).end();
     });
 }
@@ -408,8 +424,90 @@ fn samples() void {
 
 #### extend
 
-The extend function allows you to extend a style with another style. It mutates the original style, and returns the mutated style.
+The extend function allows you to extend a style with another style. It copies every field the other style sets onto the original, mutating it in place; it returns nothing.
 
 #### merge
 
 The merge function allows you to merge a style with another style. This creates an entirely new style, and returns the new style.
+
+{#hover-and-focus}
+
+## Hover and focus
+
+Hover styles are set with `.hover(Visual)`, or the shortcuts `.hoverScale()`, `.hoverBackground(Color)` and `.hoverText(Color)`.
+
+`.focusVisible(Visual)` styles an element while it has keyboard focus (CSS `:focus-visible`). Tabbing to a button shows it, a mouse click does not; a text field shows it however it gets focus.
+`.focusRing(color)` is short for `.focusVisible(.ring(color))`: a 2px solid outline, 2px out from the element.
+
+```zig
+Button(save, .{})
+    .padding(.all(8))
+    .radius(.all(8))
+    .hoverBackground(.hex("#e1e1e1"))
+    .focusRing(.vapor_blue)
+    .children({
+        Text("save").end();
+    });
+
+TextField(.string)
+    .bind(&query)
+    .border(.thin(.hex("#e1e1e1")))
+    .focusVisible(.{ .border = .{ .color = .vapor_blue } })
+    .end();
+```
+
+In a `Style`, both live under `.interactive`:
+
+```zig
+const link_style = Vapor.Style{
+    .interactive = .{
+        .hover = .{ .text_color = .vapor_blue },
+        .focus_visible = .ring(.vapor_blue),
+    },
+};
+```
+
+For a ring of your own, `Visual` has `.outline`, `.outline_color`, `.outline_width` and `.outline_offset` (in pixels; a negative offset draws it inside).
+
+{#screen-sizes}
+
+## Screen sizes
+
+`.responsive(platform, ResponsiveStyle)` overrides styles on one screen size: `.mobile` is narrower than 768px, `.tablet` 768px and wider, `.desktop` 1024px and wider.
+Where they overlap, the wider size's rule wins. An override writes only what it sets: size, padding, margin, direction, gap, wrapping, scrolling and visual styles such as font size.
+
+`.hideOn(platform)` and `.showOn(platform)` hide or show an element by screen size.
+
+```zig
+Button(openMenu, .{}).showOn(.mobile).children({ ... }); // phones only
+Row().showOn(.tablet).children({ ... });                 // the full nav, tablet and wider
+Stack()
+    .width(.percent(50))
+    .responsive(.mobile, .{ .size = .w(.percent(100)) }) // full width on phones
+    .children({ ... });
+```
+
+These are CSS, so they follow rotation and resizing, and a prerendered page is right on every screen before the app loads.
+Prefer them to branching on `Vapor.isMobile()` or `.mobileDesktopPercent(...)`: the static generator always answers those as desktop.
+
+{#attributes}
+
+## Other attributes
+
+`.attribute(name, value)` sets an HTML attribute Vapor has no call for, such as `data-*`, `title` or `inputmode`. It works on every element and on `TextField`, is written in prerendered pages, follows state, and is removed when a render leaves it out.
+Call it once per attribute; both strings must last the render (literals, or frame allocations).
+
+```zig
+Box()
+    .attribute("data-state", if (open) "open" else "closed")
+    .attribute("title", "Drag to reorder")
+    .children({ ... });
+
+TextField(.string)
+    .bind(&code)
+    .attribute("inputmode", "numeric")
+    .attribute("autocomplete", "one-time-code")
+    .end();
+```
+
+Roles and `aria-*` belong in `.a11y(...)`, which checks them. Event handlers (`on*`), `id`, `class`, `style`, `href` and `src` are refused, as they have their own calls.

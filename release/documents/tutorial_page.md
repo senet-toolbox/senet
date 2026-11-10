@@ -22,9 +22,9 @@ Before starting, make sure you have Vapor installed:
 
 %curl -sSL https://raw.githubusercontent.com/senet-toolbox/metal/main/install.sh | bash
 
-%metal create vapor tictactoe
+%metal vapor create tictactoe
 
-%cd tictactoe && metal run web
+%cd tictactoe && metal vapor run
 
 Visit [localhost:5173](http://localhost:5173/) to see your app running.
 
@@ -41,8 +41,7 @@ tictactoe/
 │   └── routes/
 │       └── home/
 │           └── Page.zig   # Our game lives here
-└── web/
-    └── index.html
+└── template.html
 ```
 
 {#game-state}
@@ -66,18 +65,20 @@ const Box = Vapor.Box;
 const Text = Vapor.Text;
 const Button = Vapor.Button;
 const Center = Vapor.Center;
-const ButtonCtx = Vapor.Button;
 
 // Game state - lives OUTSIDE render()
 var board: [9]?bool = .{ null, null, null, null, null, null, null, null, null };
 var is_x_turn: bool = true;
 var game_over: bool = false;
 var winner: ?bool = null; // null = draw, true = X wins, false = O wins
+var winning_line: ?[3]usize = null; // the three cells of a win
 
 pub fn init() void {
-    Vapor.Page(.{ .src = @src() }, render, null);
+    Vapor.Page(.{ .route = "/" }, render, null);
 }
 ```
+
+Register the page from `src/main.zig`: call `@import("routes/home/Page.zig").init();` after `Vapor.init(.{});`.
 
 **Key Insight:** In Vapor, `null` represents an empty cell. `true` represents X, and `false` represents O. This is idiomatic Zig - using optionals (`?bool`) to represent "maybe a value".
 
@@ -103,7 +104,7 @@ fn render() void {
             });
 
             // Reset button
-            Button(resetGame).style(&reset_button_style).children({
+            Button(resetGame, .{}).style(&reset_button_style).children({
                 Text("New Game").end();
             });
         });
@@ -150,14 +151,14 @@ fn renderCell(index: usize) void {
     }
 
     if (is_winning) {
-        cell = cell.animation("win-pulse");
+        cell = cell.animation("winPulse");
     }
 
     cell.children({
         if (cell_value) |is_x| {
             Text(if (is_x) "X" else "O")
                 .font(44, 700, if (is_x) .hex("#e74c3c") else .hex("#3498db"))
-                .animationEnter(&place_animation)
+                .animationEnter("place")
                 .end();
         }
     });
@@ -168,7 +169,7 @@ fn renderCell(index: usize) void {
 
 1. **Loops in Vapor:** We use standard Zig `for` loops directly in our UI code
 2. **Conditional Rendering:** Standard `if` statements work naturally
-3. **ButtonCtx:** `Button(makeMove, .{index})` lets us pass context data to our click handler
+3. **Button arguments:** `Button(makeMove, .{index})` lets us pass context data to our click handler
 4. **Vapor.Types.Color:** One colour type covers both text and backgrounds
 
 {#game-logic}
@@ -358,7 +359,7 @@ const win_animation = Animation.init("winPulse")
     .prop(.scale, 1, 1.05)
     .duration(400)
     .easing(.easeInOut)
-    .iterations(0) // infinite
+    .infinite()
     .dir(.alternate);
 
 const place_animation = Animation.init("place")
@@ -370,9 +371,10 @@ const place_animation = Animation.init("place")
 
 pub fn init() void {
     // Build animations after Vapor initialization
+    Animation.new(); // once, before any .build()
     win_animation.build();
     place_animation.build();
-    Vapor.Page(.{ .src = @src() }, render, null);
+    Vapor.Page(.{ .route = "/" }, render, null);
 }
 ```
 
@@ -381,7 +383,7 @@ Apply animations in your render code:
 ```zig
 // For winning cells
 if (is_winning) {
-    cell = cell.animation(&win_animation);
+    cell = cell.animation("winPulse");
 }
 
 // For newly placed pieces
@@ -406,7 +408,6 @@ const Box = Vapor.Box;
 const Text = Vapor.Text;
 const Button = Vapor.Button;
 const Center = Vapor.Center;
-const ButtonCtx = Vapor.Button;
 
 // ============================================
 // GAME STATE
@@ -424,7 +425,7 @@ const win_animation = Animation.init("winPulse")
     .prop(.scale, 1, 1.05)
     .duration(400)
     .easing(.easeInOut)
-    .iterations(0) // infinite
+    .infinite()
     .dir(.alternate);
 
 const place_animation = Animation.init("place")
@@ -482,9 +483,10 @@ const reset_button_style = Vapor.Style{
 // INITIALIZATION
 // ============================================
 pub fn init() void {
+    Animation.new();
     win_animation.build();
     place_animation.build();
-    Vapor.Page(.{ .src = @src() }, render, null);
+    Vapor.Page(.{ .route = "/" }, render, null);
 }
 
 // ============================================
@@ -514,7 +516,7 @@ fn render() void {
                     });
 
                     // Reset Button
-                    Button(resetGame)
+                    Button(resetGame, .{})
                         .style(&reset_button_style).children({
                             Text("New Game").end();
                     });
@@ -577,7 +579,7 @@ fn renderCell(index: usize) void {
     }
 
     if (is_winning) {
-        cell = cell.animation("win-pulse");
+        cell = cell.animation("winPulse");
     }
 
     cell.children({
@@ -846,7 +848,7 @@ Congratulations! You've built a complete Tic-Tac-Toe game and learned:
 | Concept                   | What You Did                                         |
 | ------------------------- | ---------------------------------------------------- |
 | **State Management**      | Variables outside `render()` persist between updates |
-| **Event Handling**        | `Button(fn)` and `Button(fn, .{args})`            |
+| **Event Handling**        | `Button(fn, .{})` and `Button(fn, .{args})`       |
 | **Conditional Rendering** | Standard Zig `if` statements in UI code              |
 | **Loops**                 | Zig `for` loops to generate repeated UI elements     |
 | **Styling**               | Builder pattern and Style structs                    |

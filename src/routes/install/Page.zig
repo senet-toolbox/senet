@@ -14,7 +14,7 @@ const HtmlText = Custom.Chain.HtmlText;
 const Graphic = Vapor.Graphic;
 const Icon = Vapor.Icon;
 const Button = Vapor.Button;
-const CtxButton = Vapor.CtxButton;
+const CtxButton = Vapor.Button;
 
 // Initialization
 pub fn init() void {

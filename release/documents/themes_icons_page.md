@@ -50,8 +50,8 @@ pub const Light = Colors{
     .border_color = .hex("#262626"),
     .text_color = .hex("#212121"),
     .background = .white,
-    .primary = .rgba(255, 255, 255, 255),
-    .secondary = .rgba(0, 0, 0, 255),
+    .primary = .rgba(255, 255, 255, 1),
+    .secondary = .rgba(0, 0, 0, 1),
 };
 
 pub const Dark = Colors{
@@ -59,7 +59,7 @@ pub const Dark = Colors{
     .border_color = .hex("#27272a"),
     .text_color = .hex("#EAEAEA"),
     .background = .hex("#0F0F0F"),
-    .primary = .rgba(0, 0, 0, 255),
+    .primary = .rgba(0, 0, 0, 1),
     .secondary = .rgba(255, 255, 255, 1),
 };
 
@@ -107,9 +107,10 @@ Before using theme colors, you must register your themes globally using `Vapor.s
 
 ```zig
 const Vapor = @import("vapor");
-const Theme = @import("Theme.zig");
+const Theme = @import("theme");
 
-pub fn main() void {
+pub export fn init() void {
+    Vapor.init(.{});
     // Global style variables
     Vapor.setGlobalStyleVariables(.{
         .themes = &[_]Vapor.ThemeDefinition{
@@ -151,7 +152,7 @@ Vapor supports multiple color formats:
 
 ```zig
 .hex("#FF5733")           // Hex string
-.rgba(255, 87, 51, 255)   // RGBA values (0-255)
+.rgba(255, 87, 51, 1)     // Red, green, blue (0-255), alpha (0-1)
 .white                    // Named colors
 .transparent              // Transparent
 .palette(.text_color)     // Theme token reference
@@ -200,7 +201,7 @@ Icon(.search).end();
 
 Icon(.home).style(&.{
     .visual = .{ .font_size = 24 },
-})
+}).end();
 ```
 
 ### Styling Icons
@@ -214,7 +215,7 @@ Icon(.check).style(&.{
         .text_color = .palette(.tint),
     },
     .margin = .all(8),
-})
+}).end();
 ```
 
 ---
@@ -227,13 +228,13 @@ Here's a example App combining theme colors and icons:
 
 ```zig
 const Vapor = @import("vapor");
-const Theme = @import("Theme.zig");
+const Theme = @import("theme");
 const Box = Vapor.Box;
 const Text = Vapor.Text;
 const Button = Vapor.Button;
 const Icon = Vapor.Icon;
 
-pub fn main() void {
+pub export fn init() void {
     Vapor.init(.{});
     // Register themes
     Vapor.setGlobalStyleVariables(.{
@@ -270,7 +271,7 @@ fn App() void {
         });
 
         // Theme toggle button
-        Button(Theme.toggleTheme)
+        Button(Theme.toggleTheme, .{})
             .padding(.xy(12, 8))
             .background(.palette(.primary))
             .border(.round(.palette(.border_color), .all(6)))

@@ -2,11 +2,11 @@ const std = @import("std");
 const Vapor = @import("vapor");
 const Row = Vapor.Row;
 const Text = Vapor.Text;
-const ButtonCtx = Vapor.CtxButton;
+const ButtonCtx = Vapor.Button;
 const Icon = Vapor.Icon;
 const List = Vapor.List;
 const ListItem = Vapor.ListItem;
-const CtxButton = Vapor.CtxButton;
+const CtxButton = Vapor.Button;
 const RedirectLink = Vapor.RedirectLink;
 const Button = Vapor.Button;
 

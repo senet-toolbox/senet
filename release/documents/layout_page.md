@@ -57,3 +57,6 @@ pub fn layoutAbout(page: Vapor.PageFn) void {
 
 Now when we navigate to `/app/about`, the layout will be reset, and the About component will render. And the Navbar will not.
 If we were to remove the `.reset` field, then the About component would render within the Navbar layout.
+
+A path no page matches still renders inside the layouts registered along it, around Vapor's built-in not-found page
+(or your own `/error` page), so `/app/missing` keeps the Navbar.

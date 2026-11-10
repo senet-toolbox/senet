@@ -13,13 +13,27 @@
 ### Installation
 
 ```bash
-metal add opaque-ui
+zig fetch --save=opaque_ui https://github.com/senet-toolbox/opaque/archive/refs/tags/v0.1.24.tar.gz
+```
+
+opaque-ui v0.1.24 is built on vapor 3.11.0. In `build.zig`, give it your app's `vapor`, `theme` and `config` modules, then import it:
+
+```zig
+const opaque_ui = b.dependency("opaque_ui", .{
+    .target = target,
+    .optimize = optimize,
+}).module("opaque_ui");
+opaque_ui.addImport("vapor", vapor_module);
+opaque_ui.addImport("theme", theme_module);
+opaque_ui.addImport("config", config_module);
+
+exe.root_module.addImport("opaque-ui", opaque_ui);
 ```
 
 ### Imports
 
 ```zig
-const Opaque = @import("opaque");
+const Opaque = @import("opaque-ui");
 
 // Components
 const Select = Opaque.Select;
@@ -40,18 +54,32 @@ const Switch = Opaque.Switch;
 const Group = Opaque.Group;
 const Tabs = Opaque.Tabs;
 const Button = Opaque.Button;
+const Menu = Opaque.Menu;
+const Avatar = Opaque.Avatar;
+const Badge = Opaque.Badge;
+const Breadcrumb = Opaque.Breadcrumb;
+const Pagination = Opaque.Pagination;
+const Skeleton = Opaque.Skeleton;
+const Segmented = Opaque.Segmented;
+const CodeInput = Opaque.CodeInput;
+const Focus = Opaque.Focus;
 ```
 
 ### Initialization
 
 ```zig
-pub fn init() void {
+pub export fn init() void {
+    Vapor.init(.{});
+
     // Initialize all Opaque components
     Opaque.new();
+    Opaque.initAnimations();
+    // Alert, ComboBoxDialog and Table take their keys through it
+    Opaque.OverlayManager.init();
 
     // Or initialize specific components
-    Select.new();
     Field.new();
+    Toast.new();
     // etc.
 }
 ```
@@ -62,7 +90,7 @@ pub fn init() void {
 
 ## Select Component
 
-Type-safe dropdown with search support.
+Type-safe dropdown: pick one value from a list. For a list of actions, use a Menu.
 
 ### Basic Usage
 
@@ -78,14 +106,13 @@ var options = [_]Select(Status).Item{
 };
 
 fn init() void {
-    Select.new();
     status_select = .fromItems(&options);
     status_select.trigger = "Select Status";
     status_select.on_select = onStatusSelect;
 }
 
 fn onStatusSelect(_: *Select(Status), item: *Select(Status).Item) void {
-    Vapor.print("Selected: {s}", .{item.label});
+    Vapor.print(.info, "Selected: {s}", .{item.label});
 }
 
 fn render() void {
@@ -116,14 +143,16 @@ pub const Item = struct {
 
 ### Select Methods
 
-| Method              | Description            |
-| ------------------- | ---------------------- |
-| `.fromItems(items)` | Create from item array |
-| `.render()`         | Render the select      |
-| `.toggle()`         | Toggle dropdown        |
-| `.open()`           | Open dropdown          |
-| `.close()`          | Close dropdown         |
-| `.default(item)`    | Set default selection  |
+| Method                   | Description                                              |
+| ------------------------ | -------------------------------------------------------- |
+| `.fromItems(items)`      | Create from item array; the trigger reads "Select"       |
+| `.init(trigger, groups)` | Create from titled `Group`s, with your placeholder       |
+| `.render()`              | Render the select                                        |
+| `.toggle()`              | Toggle dropdown                                          |
+| `.close()`               | Close dropdown                                           |
+| `.default(item)`         | Pick the item with that label, without calling on_select |
+| `.selectedValue()`       | The picked value, or null                                |
+| `.selectedItem()`        | The picked item, or null                                 |
 
 ---
 
@@ -167,11 +196,11 @@ const columns = [_]Column(Data){
 };
 
 fn handleDelete(item: *Data) void {
-    Vapor.print("Delete: {s}", .{item.email});
+    Vapor.print(.info, "Delete: {s}", .{item.email});
 }
 
 fn handleEdit(item: *Data) void {
-    Vapor.print("Edit: {s}", .{item.email});
+    Vapor.print(.info, "Edit: {s}", .{item.email});
 }
 
 const MyTable = Table(Data, &columns, .{
@@ -185,12 +214,12 @@ var table: MyTable = undefined;
 var data: []Data = // your data array
 
 fn init() void {
-    table.init(&data);
+    table.init(data);
     table.on_select = onRowSelect;
 }
 
 fn onRowSelect(item: *Data) void {
-    Vapor.print("Selected row: {d}", .{item.id});
+    Vapor.print(.info, "Selected row: {d}", .{item.id});
 }
 
 fn render() void {
@@ -204,10 +233,10 @@ fn render() void {
 pub const Column = struct {
     title: []const u8,                     // Column header
     key: []const u8,                       // Field name in struct
-    width: f32 = 0,                        // Column width
+    width: ?f32 = null,                    // In px; null uses style.column_width
     alignment: ?Align = .none,             // Text alignment
     sort: ?Sort = null,                    // .asc, .desc, or null
-    render: ?*const fn (*Row(T)) void = null, // Custom cell renderer
+    render: ?*const fn (*T) void = null,   // Custom cell renderer
     search: bool = false,                  // Enable text search
     filter: bool = false,                  // Enable enum filtering
 };
@@ -215,11 +244,40 @@ pub const Column = struct {
 
 ### Table Methods
 
-| Method         | Description               |
-| -------------- | ------------------------- |
-| `.init(&data)` | Initialize with data      |
-| `.render()`    | Render the table          |
-| `.refresh()`   | Refresh after data change |
+| Method         | Description                                   |
+| -------------- | --------------------------------------------- |
+| `.init(data)`  | Initialize with a `[]T` slice, once           |
+| `.render()`    | Render the table                              |
+| `.refresh()`   | Refresh after data change                     |
+| `.delete(id)`  | Remove the row with that id; false if none    |
+
+### Table Fields
+
+Set them after `init`.
+
+| Field           | Default       | Description                                                      |
+| --------------- | ------------- | ---------------------------------------------------------------- |
+| `display_mode`  | `.paginated`  | `.paginated`, `.virtual` (draws only rows in view) or `.all`     |
+| `per_page`      | `10`          | Rows per page when paginated                                     |
+| `on_select`     | `null`        | Called with a row when its checkbox is clicked                   |
+| `on_select_all` | `null`        | Called when the heading's checkbox is clicked                    |
+| `on_row_click`  | `null`        | Called with the active row when Enter is pressed                 |
+| `file_name`     | `"content"`   | Names the table for screen readers                               |
+| `style`         | `TableStyle`  | Fonts, colours, borders and sizes, per instance                  |
+
+### Keyboard Navigation
+
+The table is an ARIA grid with one active cell. Tab into it and the keys move that cell:
+
+| Key                     | Action                                                     |
+| ----------------------- | ---------------------------------------------------------- |
+| Arrow keys              | Move the active cell                                       |
+| Home / End              | First / last column; with Ctrl (Cmd), first / last row     |
+| Page Up / Page Down     | Previous / next page; a page's worth of rows when not paginated |
+| Space                   | Select or deselect the active row (calls `on_select`)      |
+| Enter                   | Call `on_row_click` with the active row                    |
+
+The active cell is marked when the focus came from the keyboard, not after a click.
 
 ---
 
@@ -227,7 +285,7 @@ pub const Column = struct {
 
 ## Chart Component
 
-Bar and line charts with animations.
+Bar, line, area, scatter, pie and donut charts, with legends, zoom and reference lines.
 
 ### Basic Chart
 
@@ -237,7 +295,7 @@ var chart: Chart = undefined;
 fn init() void {
     chart = Chart.init(Vapor.arena(.persist), .{
         .height = 300,
-        .width = 600,
+        .width = 600, // a starting width; the chart then follows its parent's width
         .palette = .{ .colors = &.{ "#3b82f6", "#ef4444" } },
     });
 
@@ -296,11 +354,17 @@ fn updateData() void {
 
 ### Series Types
 
-| Type           | Description       |
-| -------------- | ----------------- |
-| `.bar`         | Bar chart         |
-| `.line`        | Line chart        |
-| `.line_smooth` | Smooth line chart |
+| Type           | Description           |
+| -------------- | --------------------- |
+| `.bar`         | Bar chart             |
+| `.stacked_bar` | Stacked bar chart     |
+| `.line`        | Line chart            |
+| `.line_smooth` | Smooth line chart     |
+| `.area`        | Area chart            |
+| `.area_smooth` | Smooth area chart     |
+| `.scatter`     | Scatter plot          |
+| `.pie`         | Pie chart             |
+| `.donut`       | Donut chart           |
 
 ---
 
@@ -344,7 +408,7 @@ fn render() void {
 ### Field Types
 
 ```zig
-pub const FieldValue = union(enum) {
+pub const Value = union(enum) {
     string: *[]const u8,
     password: *[]const u8,
     number: *i32,
@@ -352,8 +416,13 @@ pub const FieldValue = union(enum) {
     email: *[]const u8,
     credit_card: *[]const u8,
     telephone: *[]const u8,
+    float: *f32,
+    date: *Vapor.DateTime,
+    int64: *i64,
 };
 ```
+
+Each pointer must stay at one address: a module-level var, not a render-function local or an element of a growing array.
 
 ### Field Options
 
@@ -418,6 +487,8 @@ fn render() void {
 }
 ```
 
+A panel opens to its content's height, whatever it is; a closed panel is out of the tab order and hidden from screen readers.
+
 ---
 
 {#sheet-drawer}
@@ -432,27 +503,23 @@ var sheet: Sheet = undefined;
 fn sheetContent(_: *Sheet) void {
     Stack().padding(.all(24)).children({
         Text("Sheet Content").font(24, 700, .palette(.text_color)).end();
-        Button(.{ .on_press = closeSheet }).children({
+        Button(Sheet.close, .{&sheet}).children({
             Text("Close").end();
         });
     });
 }
 
-fn closeSheet() void {
-    sheet.close();
-}
-
-fn openSheet() void {
-    sheet.open();
-}
-
 fn init() void {
     sheet = Sheet.init(.bottom);  // .top, .left, .right, .bottom
+    sheet.label = "Example drawer"; // Names it for screen readers
     sheet.content = sheetContent;
 }
 
 fn render() void {
-    Button(.{ .on_press = openSheet }).children({
+    Button(Sheet.open, .{&sheet})
+        // Focus comes back here when the drawer closes.
+        .ref(&sheet.trigger)
+        .children({
         Text("Open Drawer").end();
     });
     sheet.render();
@@ -480,7 +547,7 @@ fn showToasts() void {
 }
 
 fn render() void {
-    Button(.{ .on_press = showToasts }).children({
+    Button(showToasts, .{}).children({
         Text("Show Toast").end();
     });
 
@@ -509,7 +576,7 @@ fn alertContent(_: *Alert) void {
             Button(Alert.close, .{&alert}).children({
                 Text("Cancel").end();
             });
-            Button(.{ .on_press = confirmAction }).children({
+            Button(confirmAction, .{}).children({
                 Text("Confirm").end();
             });
         });
@@ -521,17 +588,43 @@ fn confirmAction() void {
     alert.close();
 }
 
+fn onDismiss() void {
+    // Escape, or a click outside
+}
+
 fn init() void {
     alert = Alert.init(alertContent);
+    alert.label = "Delete item"; // Names it for screen readers
+    alert.on_close = onDismiss;
 }
 
 fn render() void {
-    Button(.{ .on_press = alert.open }).children({
+    Button(Alert.open, .{&alert})
+        // Focus comes back here when the alert closes.
+        .ref(&alert.trigger)
+        .children({
         Text("Delete Item").end();
     });
     alert.render();
 }
 ```
+
+### Alert Fields
+
+| Field        | Default                                            | Description                                                         |
+| ------------ | -------------------------------------------------- | ------------------------------------------------------------------- |
+| `content`    | `null`                                             | Draws what's in the box; your buttons call `close`                  |
+| `background` | `.palette(.background)`                            | The box's background                                                |
+| `border`     | `.round(.palette(.border_color_light), .all(12))`  | The box's border and corners                                        |
+| `padding`    | `.all(24)`                                         | Room around your content                                            |
+| `max_width`  | `440`                                              | The box's widest, in px; on a narrow screen it keeps 16px from each edge |
+| `backdrop`   | `.transparentize(.black, 0.4)`                     | Over the blurred page behind it                                     |
+| `label`      | `"Alert"`                                          | Names it for screen readers                                         |
+| `trigger`    | `.{}`                                              | Bind your open button with `.ref(&alert.trigger)`; focus returns to it on close |
+| `on_enter`   | `null`                                             | Called on Enter while open; the alert stays open                    |
+| `on_close`   | `null`                                             | Called when dismissed by Escape or a click outside, not by your `close` calls |
+
+Opening it moves the focus into the box (role=alertdialog); Escape or a click outside closes it.
 
 ---
 
@@ -539,7 +632,7 @@ fn render() void {
 
 ## ComboBox Component
 
-Searchable select with keyboard navigation.
+Searchable multi-select: a search box filters the list by label, and each item toggles a check. Escape or a click outside closes it.
 
 ```zig
 const Status = enum { pending, success, err };
@@ -553,8 +646,10 @@ var options = [_]ComboBox(Status).Item{
 };
 
 fn init() void {
-    ComboBox.new();
     combobox = .fromItems(&options);
+    combobox.trigger = "Status";
+    // Starts with Pending ticked.
+    combobox.default(.{ .value = Status.pending, .label = "Pending" });
 }
 
 fn render() void {
@@ -571,29 +666,27 @@ fn render() void {
 Full-screen searchable command palette.
 
 ```zig
-const MenuItem = struct {
-    label: []const u8,
-    icon: ?Vapor.IconTokens = null,
-    value: []const u8 = "",
-};
+const Item = Opaque.Item;
+const Dialog = ComboBoxDialog([]const u8);
 
-var dialog: ComboBoxDialog(MenuItem) = undefined;
+var dialog: Dialog = undefined;
 
-var menu_items = [_]MenuItem{
-    .{ .label = "Home", .value = "/", .icon = Vapor.IconTokens.house },
-    .{ .label = "Settings", .value = "/settings", .icon = Vapor.IconTokens.gear },
-    .{ .label = "Profile", .value = "/profile", .icon = Vapor.IconTokens.person },
-};
-
-fn onSelect(item: *ComboBoxDialog(MenuItem).Item) void {
-    Vapor.navigate(item.value.value);
+fn onSelect(item: *Item([]const u8)) void {
+    Vapor.navigate(item.value);
     dialog.close();
 }
 
+fn onDialogClose() void {
+    // Called once it closes: Escape, a pick, or a click outside
+}
+
 fn init() void {
-    dialog = .fromItems(&menu_items);
+    dialog = .fromItems(&.{
+        Item([]const u8){ .value = "/", .label = "Home", .icon = .house },
+        Item([]const u8){ .value = "/settings", .label = "Settings", .icon = .gear },
+        Item([]const u8){ .value = "/profile", .label = "Profile", .icon = .person },
+    });
     dialog.on_select = onSelect;
-    dialog.on_mount = onDialogMount;
     dialog.on_close = onDialogClose;
 }
 
@@ -604,12 +697,14 @@ fn openDialog() void {
 }
 
 fn render() void {
-    Button(.{ .on_press = openDialog }).children({
+    Button(openDialog, .{}).children({
         Text("Open Command Palette").end();
     });
     dialog.render();
 }
 ```
+
+Items are `Opaque.Item(T)`: `value`, `label`, and optional `icon`, `description` and `link`. Up and Down move through the shown items, Enter picks, Escape closes.
 
 ---
 
@@ -617,9 +712,15 @@ fn render() void {
 
 ## Switch Component
 
-Toggle switch control.
+Toggle switch control. It keeps its own on/off state; your callback hears each flip.
 
 ```zig
+var enabled = false;
+
+fn onToggle() void {
+    enabled = !enabled;
+}
+
 fn init() void {
     Switch.new();
 }
@@ -627,7 +728,8 @@ fn init() void {
 fn render() void {
     Box().layout(.x_between_center).children({
         Text("Enable Feature").end();
-        Switch.render("feature-switch");
+        // render(aria_label, on_change, args): the label names it for screen readers
+        Switch.render("Enable feature", onToggle, .{});
     });
 }
 ```
@@ -638,7 +740,7 @@ fn render() void {
 
 ## Tabs Component
 
-Tabbed content navigation.
+Tabbed content navigation. `NavBar` draws the tabs and returns the selected index; the panels are yours to draw.
 
 ```zig
 fn init() void {
@@ -646,8 +748,400 @@ fn init() void {
 }
 
 fn render() void {
-    Tabs.render();
+    // Tabs are kept under their tag, so the selection survives rerenders.
+    const index = Tabs.NavBarLabelled("settings-tabs", &.{ "Account", "Password", "Notifications" }, "Account settings");
+    switch (index) {
+        0 => Text("Change your name, email and avatar.").end(),
+        1 => Text("Update your password.").end(),
+        2 => Text("Choose which emails you receive.").end(),
+        else => {},
+    }
 }
+```
+
+### Controlled Tabs
+
+```zig
+var selected: []const u8 = "Activity";
+
+fn onTab(tabs: *Tabs) void {
+    selected = tabs.active_tab orelse selected;
+}
+
+fn render() void {
+    _ = Tabs.create("controlled-tabs", &.{ "Overview", "Activity", "Settings" })
+        .default(selected)   // selects it on every render
+        .onClick(onTab)      // after a click or a key
+        .render();
+}
+```
+
+| Function                                   | Description                                      |
+| ------------------------------------------ | ------------------------------------------------ |
+| `Tabs.NavBar(tag, names)`                  | Draw the tabs; returns the selected index        |
+| `Tabs.NavBarLabelled(tag, names, label)`   | The same, with the tab list named for screen readers |
+| `Tabs.create(tag, names)`                  | Configure first: `.default`, `.onClick`, `.ariaLabel`, then `.render()` or `.Trigger(fn)` |
+| `Tabs.switchToTab(tag, index)`             | Select a tab from outside                        |
+
+Tab reaches the selected tab; Left and Right move to the next one, Home and End to the first and last.
+
+---
+
+{#menu-component}
+
+## Menu Component
+
+A button that opens a list of actions (the ARIA menu button pattern). For a value that stays chosen, use a Select.
+
+```zig
+const items = [_]Menu.Item{
+    .{ .label = "Edit", .icon = .pencil, .shortcut = "E" },
+    .{ .label = "Duplicate", .icon = .copy, .shortcut = "D" },
+    .{ .label = "Archive", .disabled = true },
+    // A line above it groups it apart.
+    .{ .label = "Delete", .icon = .trash, .destructive = true, .separator_before = true },
+};
+
+var menu: Menu = undefined;
+
+fn onPick(item: *const Menu.Item, index: usize) void {
+    Vapor.print(.info, "Picked {s} ({d})", .{ item.label, index });
+}
+
+fn init() void {
+    menu = Menu.init("Actions", &items, onPick);
+}
+
+fn render() void {
+    menu.render();
+}
+```
+
+### Custom Trigger
+
+```zig
+fn init() void {
+    // The label names the icon-only button for screen readers.
+    menu = Menu.init("Account menu", &items, null);
+    menu.placement = .bottom_left;
+}
+
+fn dots() void {
+    Vapor.Icon(.three_dots).font(16, 400, .palette(.text_color)).end();
+}
+
+fn render() void {
+    menu.renderWith(dots, .{});
+}
+```
+
+### Menu Item Structure
+
+```zig
+pub const Item = struct {
+    label: []const u8,
+    icon: ?Vapor.IconTokens = null,
+    shortcut: ?[]const u8 = null,   // Shown at the right; the menu doesn't bind the key
+    destructive: bool = false,      // Coloured as a warning
+    disabled: bool = false,         // Shown, can't be picked, the keys pass over it
+    separator_before: bool = false, // A line above it
+};
+```
+
+| Method / Field           | Description                                                        |
+| ------------------------ | ------------------------------------------------------------------ |
+| `Menu.init(label, items, on_select)` | Create, once                                           |
+| `.render()`              | The standard button (label and chevron) with its menu              |
+| `.renderWith(fn, args)`  | A button you draw; `label` still names it                          |
+| `.open()` / `.close()` / `.toggle()` / `.isOpen()` | Control it yourself                      |
+| `placement`              | Where the menu opens against its button; default `.bottom`         |
+
+Colours are globals: `Menu.background`, `Menu.border_color`, `Menu.text_color`, `Menu.highlight`, `Menu.destructive_color`.
+
+Opening it puts the focus on the first item (Down opens it there too, Up at the last). Up and Down move between items, wrapping round; Home and End go to the ends; a letter goes to the next item starting with it. Enter or Space picks. A pick, Escape, Tab or a click outside closes it, and the focus goes back to the button.
+
+---
+
+{#avatar-component}
+
+## Avatar Component
+
+A person's picture: their photo, or their initials on a colour picked from their name.
+
+```zig
+fn render() void {
+    Row().spacing(16).layout(.center).children({
+        // A photo
+        Avatar.render(.{ .name = "John Lennon", .src = "/assets/lenon.webp", .size = 48 });
+        // No photo: initials, on a colour picked from the name
+        Avatar.render(.{ .name = "Sarah Chen", .size = 48 });
+        // A status dot, and a rounded square
+        Avatar.render(.{ .name = "Alex Kim", .size = 48, .status = .busy, .shape = .rounded });
+    });
+}
+```
+
+### Avatar Group
+
+```zig
+const team = [_]Avatar.Options{
+    .{ .name = "Sarah Chen" },
+    .{ .name = "Mike Johnson" },
+    .{ .name = "Emily Davis" },
+    .{ .name = "Alex Kim" },
+    .{ .name = "Priya Patel" },
+    .{ .name = "Tom Berg" },
+};
+
+fn render() void {
+    // Four shown, then "+2" for the rest.
+    Avatar.group(&team, 4);
+}
+```
+
+### Avatar Options
+
+```zig
+pub const Options = struct {
+    name: []const u8,                      // Read by screen readers; the initials
+    src: ?[]const u8 = null,               // Photo URL
+    size: f32 = 40,                        // Width and height, in px
+    shape: Shape = .circle,                // .circle or .rounded
+    status: ?Status = null,                // .online, .away, .busy, .offline
+    background: ?Vapor.Types.Color = null, // Behind the initials; unset, picked from the name
+};
+```
+
+The photo is drawn over the initials, so one that fails to load leaves the initials showing. `Avatar.colors` holds the initials' backgrounds; `Avatar.initials` and `Avatar.colorFor` are there for your own drawing.
+
+---
+
+{#badge-component}
+
+## Badge Component
+
+A small label: a status, a tag, a count.
+
+```zig
+fn render() void {
+    Row().spacing(10).layout(.center).children({
+        Badge.render(.{ .text = "Draft" });
+        Badge.render(.{ .text = "New", .tone = .tint });
+        Badge.render(.{ .text = "Active", .tone = .success, .dot = true });
+        Badge.render(.{ .text = "Pending", .tone = .warning, .dot = true });
+        Badge.render(.{ .text = "Failed", .tone = .danger, .icon = .x_lg });
+        Badge.render(.{ .text = "v3.8.0", .tone = .outline });
+    });
+}
+```
+
+### Counts
+
+```zig
+fn render() void {
+    Row().spacing(8).layout(.center).children({
+        Text("Alerts").end();
+        // Past 99 it reads 99+; screen readers hear "150 alerts".
+        Badge.count(150, "alerts");
+    });
+}
+```
+
+| Option / Global  | Default     | Description                                                     |
+| ---------------- | ----------- | --------------------------------------------------------------- |
+| `text`           |             | What it says                                                    |
+| `tone`           | `.neutral`  | `.neutral`, `.tint`, `.success`, `.warning`, `.danger`, `.outline` |
+| `icon`           | `null`      | Drawn before the text, in the tone's colour                     |
+| `dot`            | `false`     | A dot before the text, in the tone's colour                     |
+| `Badge.max_count`| `99`        | The largest count shown in full                                 |
+| `Badge.success_color`, `warning_color`, `danger_color` | | The tones' colours                           |
+
+---
+
+{#breadcrumb-component}
+
+## Breadcrumb Component
+
+Where a page sits: links to the pages above it, then the page itself.
+
+```zig
+fn render() void {
+    Breadcrumb.render(&.{
+        .{ .label = "Home", .url = "/", .icon = .home },
+        .{ .label = "Components", .url = "/ui/components" },
+        .{ .label = "Breadcrumb" },
+    }, .{ .separator = .slash });
+}
+```
+
+| Field / Global           | Default         | Description                                         |
+| ------------------------ | --------------- | --------------------------------------------------- |
+| Crumb `label`            |                 | What the crumb reads                                |
+| Crumb `url`              | `null`          | Where it goes; the last crumb needs none            |
+| Crumb `icon`             | `null`          | Drawn before the label                              |
+| Options `label`          | `"Breadcrumb"`  | Names the trail for screen readers                  |
+| Options `separator`      | `.chevron`      | `.chevron` (›) or `.slash` (/)                      |
+| `Breadcrumb.muted_color` |                 | The links and separators                            |
+| `Breadcrumb.current_color` |               | The current page, and a link under the pointer      |
+| `Breadcrumb.font_size`   | `14`            | In px                                               |
+
+The last crumb is the current page: text, not a link, marked `aria-current=page`. A trail too long for its row wraps.
+
+---
+
+{#pagination-component}
+
+## Pagination Component
+
+Page numbers for a long list: previous and next, the first and last pages, and those beside the current one.
+
+```zig
+const rows = 1000;
+const per_page = 20;
+
+var page: usize = 0; // counts from 0; must outlive the render
+
+fn fetch(new_page: usize) void {
+    // Fetch the page's rows here
+    _ = new_page;
+}
+
+fn render() void {
+    Pagination.render(&page, rows / per_page, .{ .on_change = fetch });
+}
+```
+
+| Option / Global                | Default         | Description                                      |
+| ------------------------------ | --------------- | ------------------------------------------------ |
+| `label`                        | `"Pagination"`  | Names the pages for screen readers               |
+| `siblings`                     | `1`             | Pages shown on each side of the current one      |
+| `on_change`                    | `null`          | Called with the new page, counted from 0         |
+| `Pagination.current_background`|                 | The current page's fill; its number is `current_text` |
+| `Pagination.hover_background`  |                 | A page under the pointer                         |
+| `Pagination.size`              | `32`            | A button's width and height in px; at 32 the row fits a 375px phone |
+
+Past `2 * siblings + 5` pages the row always has that many slots, so it never changes width. The previous and next arrows are disabled at the ends. `Pagination.slots(page, count, siblings, buf)` returns the row for your own drawing.
+
+---
+
+{#skeleton-component}
+
+## Skeleton Component
+
+Shapes where content will be while it loads, so the page keeps its layout.
+
+```zig
+fn render() void {
+    Stack().width(.percent(100)).spacing(16).children({
+        Skeleton.render(.{ .height = 160, .radius = 12 });
+        Row().width(.percent(100)).spacing(12).layout(.left_center).children({
+            Skeleton.circle(40);          // an avatar
+            Stack().width(.grow).spacing(8).children({
+                Skeleton.render(.{ .width = .px(140), .height = 14 });
+                Skeleton.text(2);         // two lines, the last one shorter
+            });
+        });
+    });
+}
+```
+
+| Option / Global   | Default                                        | Description        |
+| ----------------- | ---------------------------------------------- | ------------------ |
+| `width`           | `.percent(100)`                                | Its width          |
+| `height`          | `16`                                           | In px              |
+| `radius`          | `6`                                            | Corner radius, px  |
+| `Skeleton.color`  | `.transparentize(.palette(.text_color), 0.12)` | Its fill           |
+
+They pulse, and hold still when the system asks for less motion. Screen readers skip them: mark the region that is loading with `aria-busy`. `Opaque.new()` registers the pulse; call `Skeleton.new()` if you don't call that.
+
+---
+
+{#segmented-component}
+
+## Segmented Component
+
+A row of options, one of them chosen: a view, a period, a mode. For a choice that shows a different panel, use Tabs.
+
+```zig
+const periods = [_][]const u8{ "Day", "Week", "Month", "Year" };
+var period: usize = 1; // counts from 0; must outlive the render
+
+fn render() void {
+    Segmented.render(&period, &periods, .{ .label = "Period" });
+}
+```
+
+| Option / Global          | Default  | Description                                           |
+| ------------------------ | -------- | ----------------------------------------------------- |
+| `label`                  |          | Names the group for screen readers (required)         |
+| `on_change`              | `null`   | Called with the option chosen, counted from 0         |
+| `full_width`             | `false`  | Stretches across its container, the options sharing the width |
+| `Segmented.track_color`  |          | The track behind the options                          |
+| `Segmented.chosen_color` |          | The chosen option's fill                              |
+| `Segmented.muted_color`  |          | The other options' text                               |
+
+A radio group to the keyboard and screen readers: one Tab stop, on the chosen option; the arrow keys move the choice and wrap round, Home and End go to the ends.
+
+---
+
+{#codeinput-component}
+
+## CodeInput Component
+
+A one-time code: a row of boxes, one character in each.
+
+```zig
+var code: []const u8 = ""; // must outlive the render
+
+fn verify(entered: []const u8) void {
+    // Send it to your server
+    _ = entered;
+}
+
+fn render() void {
+    CodeInput.render(&code, .{ .label = "Verification code", .on_complete = verify });
+}
+```
+
+| Option / Global          | Default                | Description                                          |
+| ------------------------ | ---------------------- | ---------------------------------------------------- |
+| `label`                  | `"Verification code"`  | Names the field for screen readers                   |
+| `length`                 | `6`                    | How many characters the code has                     |
+| `numeric`                | `true`                 | Digits only, on a phone's number pad; false takes letters and digits |
+| `on_complete`            | `null`                 | Called with the code once every box is filled        |
+| `CodeInput.border_color` |                        | The boxes' borders; the next box takes `text_color`  |
+| `CodeInput.box_size`     | `44`                   | A box's width in px; its height is 8 more            |
+
+One field lies over the boxes and takes the typing, so pasting, Backspace and a phone filling the code from a text message (`autocomplete=one-time-code`) all work. A pasted `123 456` becomes `123456`; anything past `length`, or not a digit when `numeric`, is dropped.
+
+---
+
+{#focus-ring}
+
+## Focus Ring
+
+Opaque's controls (buttons, select and menu items, tabs, checkboxes, radios, accordion triggers, table cells, pagination, segmented options, breadcrumb links and more) show one shared ring while they have keyboard focus. It shows on Tab, not on a mouse click (CSS `:focus-visible`).
+
+```zig
+pub export fn init() void {
+    // The ring's colour; the text colour by default. Set it before the first render.
+    Opaque.Focus.color = .palette(.tint);
+}
+```
+
+| Function        | Description                                                                 |
+| --------------- | --------------------------------------------------------------------------- |
+| `Focus.ring()`  | 2px, 2px out from the control                                               |
+| `Focus.inset()` | 2px, just inside the edge: for a control that fills a list, a menu or a table cell |
+
+Give your own controls the same ring:
+
+```zig
+Button(save, .{})
+    .focusVisible(Opaque.Focus.ring())
+    .children({
+    Text("Save").end();
+});
 ```
 
 ---
@@ -684,7 +1178,7 @@ fn init() void {
 }
 
 fn onSubmit(form: LoginForm) void {
-    Vapor.print("Email: {s}", .{form.email});
+    Vapor.print(.info, "Email: {s}", .{form.email});
 }
 
 fn render() void {
@@ -815,7 +1309,6 @@ const Vapor = @import("vapor");
 const Box = Vapor.Box;
 const Text = Vapor.Text;
 const Button = Vapor.Button;
-const ButtonCtx = Vapor.Button;
 const Stack = Vapor.Stack;
 
 // Animation definitions
@@ -936,8 +1429,8 @@ pub fn MySelect(comptime T: type) type {
                 .background(.palette(.background))
                 .border(.round(.palette(.border_color), .all(8)))
                 .shadow(.card(.transparentize(.black, 0.1)))
-                .animationEnter(&animEnter)
-                .animationExit(&animExit)
+                .animationEnter("mycomponent-enter")
+                .animationExit("mycomponent-exit")
                 .zIndex(100)
                 .children({
                     for (self.items) |*item| {
@@ -1009,7 +1502,7 @@ fn init() void {
 }
 
 fn onSelect(_: *MyComponent.MySelect(Status), item: *MyComponent.MySelect(Status).Item) void {
-    Vapor.print("Selected: {s}", .{item.label});
+    Vapor.print(.info, "Selected: {s}", .{item.label});
 }
 
 fn render() void {
@@ -1026,12 +1519,13 @@ fn render() void {
 Pattern for managing keyboard events across overlays.
 
 ```zig
-const OverlayManager = @import("OverlayManager.zig");
+const OverlayManager = Opaque.OverlayManager;
 
 var my_dialog_binded: Vapor.Element = .{};
 
 fn mount() void {
-    OverlayManager.register(.keydown, handleKeyPress, &my_dialog_binded);
+    // The callback gets the args, then the event
+    OverlayManager.register(.keydown, handleKeyPress, .{&my_dialog_binded});
 }
 
 fn destroy() void {
@@ -1061,14 +1555,14 @@ fn handleKeyPress(_: *Vapor.Element, evt: *Vapor.Event) void {
 
 fn render() void {
     if (is_open) {
-        Vapor.Hooks(.mounted, mount, .{})({
-            Vapor.Hooks(.destroy, destroy, .{})({
-                // Dialog content
-            });
+        Vapor.Hooks(.{ .mounted = mount, .destroy = destroy })({
+            // Dialog content
         });
     }
 }
 ```
+
+Only the most recently registered handler hears keys, and only Escape, Enter, Tab, the digits, the arrow keys and Cmd+K / Cmd+X. `unregister` removes the most recent handler. Call `Opaque.OverlayManager.init()` once at startup.
 
 ---
 
@@ -1128,7 +1622,7 @@ pub fn new() void {
     animExit.build();
 
     // Initialize state maps
-    focus_states = std.StringHashMap(bool).init(Vapor.arena(.scratch));
+    focus_states = std.StringHashMap(bool).init(Vapor.arena(.persist));
 }
 ```
 
@@ -1143,9 +1637,6 @@ const label = Vapor.fmtln("{d} items", .{count});
 
 // Page-specific state - view
 page_data = Vapor.arena(.view).create(PageData) catch unreachable;
-
-// Manually managed - scratch
-temp_buffer = Vapor.arena(.scratch).alloc(u8, 1024) catch unreachable;
 ```
 
 ### 3. Compile-Time Validation
@@ -1172,7 +1663,7 @@ pub fn Component(comptime T: type) type {
 ```zig
 fn mount() void {
     // Register listeners
-    OverlayManager.register(.keydown, handleKeys, &binded);
+    OverlayManager.register(.keydown, handleKeys, .{&binded});
     // Focus input
     search_box.focus();
 }
@@ -1240,17 +1731,17 @@ pub const blink = Vapor.Animation.init("blink")
 
 ```zig
 Box()
-    .animationEnter(&animEnter)
-    .animationExit(&animExit)
+    .animationEnter("component-enter")
+    .animationExit("component-exit")
     .children({ /* ... */ });
 
 // Conditional animation
 Text("Status")
-    .animation(if (loading) &blink else null)
+    .animation(if (loading) "blink" else null)
     .end();
 
 // Hover animation
-Button(.{ .on_press = action })
-    .hover(.{ .animation = &glitch })
+Button(action, .{})
+    .hover(.{ .animation = "glitch" })
     .children({ /* ... */ });
 ```

@@ -31,6 +31,8 @@ The compression ratio improves with larger applications,
 plateauing around 40x for production sites. Larger apps
 benefit more from dead code elimination and deduplication.
 
+Your own numbers depend almost entirely on what your app pulls in; icon sets and component libraries dominate. Build the wasm with `-Doptimize=ReleaseSmall`, and measure your own binary rather than trusting a headline number. A release built with `addRelease` (see Project Structure) also runs `wasm-opt` and `brotli` on the wasm when they are installed, and names the files by their contents so hosts can cache them forever.
+
 {#speed-runtime}
 
 ### Speed, Runtime

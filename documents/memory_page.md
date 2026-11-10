@@ -50,16 +50,15 @@ You need a dynamic array. This is where arenas come in.
 
 ---
 
-### The Four Arenas (Mental Model)
+### The Three Arenas (Mental Model)
 
 Think of arenas as **buckets with different lifetimes**:
 
 | Arena      | Lifetime       | Use Case             | Analogy                                   |
 | ---------- | -------------- | -------------------- | ----------------------------------------- |
-| `.frame`   | Single render  | Temporary formatting | Whiteboard (erased after meeting)         |
+| `.frame`   | Two renders    | Temporary formatting | Whiteboard (erased after meeting)         |
 | `.view`    | Current page   | Page-specific data   | Notebook (thrown out when you leave room) |
-| `.persist` | Entire session | App-wide state       | Filing cabinet (permanent)                |
-| `.scratch` | You decide     | Manual control       | Sticky notes (you throw away)             |
+| `.persist` | Until you free it | App-wide state    | Filing cabinet (you decide what to shred) |
 
 ```zig
 ┌─────────────────────────────────────────────────────┐
@@ -73,7 +72,7 @@ Think of arenas as **buckets with different lifetimes**:
 │  │  │  - Page-specific lists              │    │    │
 │  │  │  - Form data                        │    │    │
 │  │  │  ┌─────────────────────────────┐    │    │    │
-│  │  │  │ .frame (cleared each render)│    │    │    │
+│  │  │  │ .frame (two renders)        │    │    │    │
 │  │  │  │  - Formatted strings        │    │    │    │
 │  │  │  │  - Temporary calculations   │    │    │    │
 │  │  │  └─────────────────────────────┘    │    │    │
@@ -92,7 +91,7 @@ Think of arenas as **buckets with different lifetimes**:
 var score: i32 = 0;
 
 fn render() void {
-    // ✅ fmtln uses .frame automatically - freed after render
+    // ✅ fmtln uses .frame automatically - freed two renders later
     const label = Vapor.fmtln("Score: {d} points", .{score});
     Text(label).end();
 }
@@ -100,20 +99,27 @@ fn render() void {
 
 **Example 2: Page-specific list**
 
-Useful within `mount()` functions
+Useful within `mount()` functions. Allocate `.view` memory from the page, and drop pointers to it in the page's deinit, which runs just before that memory is freed.
 
 ```zig
 // This list only matters on this page
-var todos: std.ArrayList(Todo) = undefined;
+var todos: ?Vapor.Array(Todo) = null;
 
 pub fn init() void {
+    Vapor.Page(.{ .route = "/todos" }, render, deinit);
+}
+
+fn mount() void {
     // ✅ .view - freed when user navigates away
-    todos = std.ArrayList(Todo).init(Vapor.arena(.view));
-    Vapor.Page(.{ .route = "/todos" }, render, null);
+    todos = Vapor.array(Todo, .view);
+}
+
+fn deinit() void {
+    todos = null; // its memory goes with the page
 }
 
 fn addTodo(text: []const u8) void {
-    todos.append(.{ .text = text }) catch return;
+    if (todos) |*list| list.append(.{ .text = text }) catch return;
 }
 ```
 
@@ -142,14 +148,14 @@ pub fn init() void {
 const temp = Vapor.fmtln("{d}", .{x});
 
 // "When leaving this page" → .view
-var page_data = Vapor.arena(.view).alloc(T, n);
+const page_data = try Vapor.arena(.view).alloc(T, n);
 
 // "Never (until refresh)" → .persist
-var app_state = Vapor.arena(.persist).create(T);
+const app_state = try Vapor.arena(.persist).create(T);
 
-// "When I say so" → .scratch
-var manual = Vapor.arena(.scratch).alloc(T, n);
-// Later: Vapor.arena(.scratch).free(manual);
+// "When I say so" → .persist, and free it yourself
+const manual = try Vapor.arena(.persist).alloc(T, n);
+// Later: Vapor.arena(.persist).free(manual);
 ```
 
 ---
@@ -179,16 +185,15 @@ Zig makes memory management easy.
 
 #### Vapor, takes it one step further.
 
-Vapor exposes 4 memory arenas
+Vapor exposes 3 memory arenas
 
 #### `arena(memory_type)`
 
 The `arena` function takes a **memory_type** argument, and returns the corresponding allocator, which is used for all memory allocations.
 
-1. **.frame** the frame allocator, is used for memory that needs to be allocated and deallocated in a single render cycle. (Frames: are just a single render cycle, ie FPS)
-2. **.view** the view allocator, is used for memory that needs to be allocated and deallocated per page.
-3. **.persist** the persist allocator, is used for memory exists across your entire application, and is never freed.
-4. **.scratch** the scratch allocator, is used for memory that can be freed by you the developer, at any time you want.
+1. **.frame** the frame allocator, is used for memory that only a render needs. It is freed two renders later, so a value made in one render is still valid while that render is applied. (Frames: are just a single render cycle, ie FPS)
+2. **.view** the view allocator, is used for memory that needs to be allocated and deallocated per page. It is freed when the app leaves the page on screen, after the page's deinit runs.
+3. **.persist** the persist allocator, is used for memory that exists across your entire application. Vapor never frees it; you can, at any time you want, with `Vapor.arena(.persist).free(...)` or `Vapor.persist.free(...)`.
 
 #### How they work in practice
 
@@ -201,13 +206,15 @@ pub fn init() void {
     Page(.{ .src = @src() }, render, null);
 }
 
+var count: u32 = 0;
+
 pub fn render() void {
-    const u32_number = Vapor.arena(.frame).create(u32) catch {};
-    Text(u32_number).end();
+    const label = Vapor.frame.fmt("{d} items", .{count});
+    Text(label).end();
 }
 ```
 
-In the above example, we use the **frame** arena, to allocate memory for a u32 number. Since we are creating a new number, inside the `render()` function, This creates a new u32 number
+In the above example, we use the **frame** arena, to allocate memory for a formatted string. Since we are creating the string inside the `render()` function, this creates a new string
 , every time the UI is updated. (Remember, Vapor is akin to a game engine, everytime the UI changes, it re-runs the `render()` function)
 
 We use the **frame** arena type, here, since Vapor will automatically free any memory that is allocated in the frame arena, when we have finished rendering the UI.
@@ -231,23 +238,31 @@ Vapor handles this automatically, it listens to the route changes, and frees all
 
 ```zig
 // Contact page
-const std = @import("std");
 const Vapor = @import("vapor");
-const Box = Vapor.Box;
+const Page = Vapor.Page;
+const Hooks = Vapor.Hooks;
+const Center = Vapor.Center;
+const List = Vapor.List;
+const ListItem = Vapor.ListItem;
 const Text = Vapor.Text;
-const Button = Vapor.Button;
+
+var problems: [][]const u8 = &.{};
 
 pub fn init() void {
-    Page(.{ .src = @src() }, render, null);
+    Page(.{ .src = @src() }, render, deinit);
 }
 
 pub fn mount() void {
     const view_allocator = Vapor.arena(.view);
-    var problems = view_allocator.alloc([]const u8, 15) catch {};
+    problems = view_allocator.alloc([]const u8, 15) catch return;
     for (0..15) |i| {
-        problems[i] = try std.fmt.allocPrint(view_allocator, "Problem {d}", .{i});
+        problems[i] = Vapor.view.fmt("Problem {d}", .{i});
     }
-    // ... Define the problems list
+    Vapor.cycle(); // render the list we just filled
+}
+
+pub fn deinit() void {
+    problems = &.{}; // the memory is freed after this
 }
 
 pub fn render() void {
@@ -268,23 +283,31 @@ pub fn render() void {
 
 ```zig
 // Jobs page
-const std = @import("std");
 const Vapor = @import("vapor");
-const Box = Vapor.Box;
+const Page = Vapor.Page;
+const Hooks = Vapor.Hooks;
+const Center = Vapor.Center;
+const List = Vapor.List;
+const ListItem = Vapor.ListItem;
 const Text = Vapor.Text;
-const Button = Vapor.Button;
+
+var jobs: [][]const u8 = &.{};
 
 pub fn init() void {
-    Page(.{ .src = @src() }, render, null);
+    Page(.{ .src = @src() }, render, deinit);
 }
 
 pub fn mount() void {
     const view_allocator = Vapor.arena(.view);
-    var jobs = view_allocator.alloc([]const u8, 10) catch {};
+    jobs = view_allocator.alloc([]const u8, 10) catch return;
     for (0..10) |i| {
-        jobs[i] = try std.fmt.allocPrint(view_allocator, "Job {d}", .{i});
+        jobs[i] = Vapor.view.fmt("Job {d}", .{i});
     }
-    // ... Define the jobs list
+    Vapor.cycle(); // render the list we just filled
+}
+
+pub fn deinit() void {
+    jobs = &.{}; // the memory is freed after this
 }
 
 pub fn render() void {
@@ -308,22 +331,32 @@ pub fn render() void {
 Vapor includes a whole suite of memory management functions, that are used to allocate and free memory in a safe and efficient manner.
 Some examples are shown below.
 
-### `Array(T, memory_type)`
+### `array(T, memory_type)`
 
-- A array allocated on the memory type specified.
+- A growable array (`Vapor.Array(T)`, i.e. `std.array_list.Managed(T)`) allocated on the memory type specified.
   - This is useful, for creating arrays that live in a specific page, or frame, or should exist for the lifetime of the application.
 
 ```zig
 // Allocated on the page, and deallocated when navigated away from
-var array = Vapor.Array(u32, .view);
-array.append(1);
-array.append(2);
-array.append(3);
+var list = Vapor.array(u32, .view);
+list.append(1) catch {};
+list.append(2) catch {};
+list.append(3) catch {};
 ```
 
-### `fmtln(comptime fmt: type, args: anytype)`
+### `dupe(value, memory_type)` and the arena namespaces
 
-- A function that is similar to `std.fmt.print`, but exists only for the frame.
+- `Vapor.dupe(text, .persist)` copies a string into the memory type you name; use it to keep something an event or `routeParam` gave you, which is only valid for the render.
+- `Vapor.frame`, `Vapor.view` and `Vapor.persist` group helpers per lifetime: each has `.fmt(...)`, `.dupe(...)`, `.array(T)` and string helpers such as `.contains` and `.toLowerCase`; `frame` and `persist` also have `.alloc(T, n)`, `.free(...)` and `.join(...)`.
+
+```zig
+const name = Vapor.dupe(evt.text(), .persist);          // survives navigation
+const title = Vapor.view.fmt("{s}'s profile", .{name}); // freed with the page
+```
+
+### `fmtln(comptime fmt: []const u8, args: anytype)`
+
+- A function that is similar to `std.fmt.allocPrint`, but exists only for the frame.
   - This is useful, for creating strings within your UI.
 
 ```zig

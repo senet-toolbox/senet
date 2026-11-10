@@ -24,11 +24,11 @@ const Form = struct {
 };
 
 var vaporizer: Vaporize.Compiler = undefined;
-var form: vaporizer.Form(Form) = .{};
+var form: Vaporize.Form(Form) = .{};
 
 pub fn init() void {
     // Initialize the vaporize compiler
-    vaporize = Vaporize.init(Vapor.arena(.persist), .{}) catch |err| {
+    vaporizer = Vaporize.init(Vapor.arena(.persist), .{}) catch |err| {
         std.log.err("Failed to initialize vaporizer: {any}", .{err});
         return;
     };
@@ -58,7 +58,7 @@ Vaporize inspects your struct types and generates the appropriate input:
 | `[]const u8`         | TextField        |
 | `[]const []const u8` | TextArea         |
 | `i32`, `u32`, etc.   | Number TextField |
-| `bool`               | Checkbox         |
+| `Vaporize.Condition` | Switch           |
 | `enum`               | Radio buttons    |
 
 Your types _are_ your schema. No duplication, no drift between data and UI.
@@ -97,7 +97,7 @@ Validation field names must match struct field names. The `__` prefix is a conve
 
 Notice `age: u6` above. A `u6` can only hold values 0-63. Vaporize uses the type itself to get you compile-time guarantees and runtime validation from your type choice.
 
-Same with strings: `[16]u8` instead of `[]const u8` limits input to 16 characters. Your types enforce your constraints.
+For strings, set `.max` in `__validations`: `.max = 16` rejects input longer than 16 characters.
 
 ### Custom Components
 
@@ -166,7 +166,7 @@ Nested structs become form sections. `Vaporize.Condition` creates conditional vi
 ### Handling Submission
 
 ```zig
-var form: vaporizer.Form(Form) = .{
+var form: Vaporize.Form(Form) = .{
     .on_submit = onSubmit,
 };
 
@@ -290,7 +290,7 @@ Since we compile to a single WASM binary, all vaporized content shares the same 
 
 **Forms**
 
-- `vaporizer.Form(StructType)` - Create a form type from a struct
+- `Vaporize.Form(StructType)` - Create a form type from a struct
 - `.compile()` - Compile struct to form components
 - `.render()` - Render the form
 - `__validations` - Field validation rules (field names must match struct)

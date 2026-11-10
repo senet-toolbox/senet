@@ -193,7 +193,7 @@ fn handleTab(shift: bool) void {
     const cursor_pos = text_area.cursorPosition();
     const selection = text_area.selection() orelse return;
 
-    Vapor.print("{any} {any}", .{ selection.start, selection.end });
+    Vapor.print(.info, "{any} {any}", .{ selection.start, selection.end });
     if (selection.start != selection.end) {
         // Multi-line indent/outdent
         if (shift) {
