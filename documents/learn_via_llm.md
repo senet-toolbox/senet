@@ -128,7 +128,7 @@ metal vapor create my-app
 cd my-app && metal vapor run --open
 ```
 
-Visit `localhost:5173` to see your app running. Vapor needs **Zig 0.16.0**.
+Visit `localhost:5173` to see your app running. Vapor needs **Zig 0.17.0**.
 
 An app provides two modules vapor imports: `config` (`IconTokens`, see ICONS) and `theme` (`ThemeTokens` and `Colors`, see THEMES). `metal vapor create` sets both up, plus the JS runtime (`bundle.min.js`) installed next to the wasm from the same vapor version.
 
@@ -141,7 +141,7 @@ An app provides two modules vapor imports: `config` (`IconTokens`, see ICONS) an
 const vapor = @import("vapor");
 const release = b.step("release", "Build the site to deploy");
 release.dependOn(vapor.addRelease(b, vapor_dep, .{
-    .wasm = release_exe, // your app built with .optimize = .ReleaseSmall
+    .wasm = release_exe, // your app built with .optimize = .small
     .generate = if (generate) b.addRunArtifact(generator_exe) else null, // prerender, optional
     .copy = &.{"robots.txt"},
 }));

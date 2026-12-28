@@ -88,7 +88,7 @@ const vapor = @import("vapor");
 
 const release = b.step("release", "Build the site to deploy");
 release.dependOn(vapor.addRelease(b, vapor_dep, .{
-    .wasm = release_exe, // your app built with .optimize = .ReleaseSmall
+    .wasm = release_exe, // your app built with .optimize = .small
     // Prerendered pages, only when asked for (zig build release -Dgenerate=true):
     .generate = if (generate) b.addRunArtifact(generator_exe) else null,
     .copy = &.{"robots.txt"},

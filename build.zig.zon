@@ -28,7 +28,7 @@
 
     // Tracks the earliest Zig version that the package considers to be a
     // supported use case.
-    .minimum_zig_version = "0.16.0",
+    .minimum_zig_version = "0.17.0",
 
     // This field is optional.
     // Each dependency must either provide a `url` and `hash`, or a `path`.
@@ -36,15 +36,19 @@
     // Once all dependencies are fetched, `zig build` no longer requires
     // internet connectivity.
     .dependencies = .{
+        // Pinned so a clone builds on its own. To develop against a sibling
+        // checkout, swap one for `.{ .path = "../x" }` for a while.
         .vaporize = .{
-            .path = "../vaporize",
+            .url = "git+https://github.com/senet-toolbox/vaporize?ref=zig-0.17#2ea073f9539d3325f911017b4c30c636ff24a854",
+            .hash = "vaporize-0.0.0-EPBNpwETDQDePJqnhwUIiL_w-poLwFhxlOrInQEb_T0-",
         },
         .vapor = .{
-            .url = "https://github.com/senet-toolbox/vapor/archive/refs/tags/v3.11.0.tar.gz",
-            .hash = "vapor-3.11.0-VGoNdT5RFQBn_Cs733kibtdYtnwg-_p2hYp4UXQYNPRh",
+            .url = "git+https://github.com/senet-toolbox/vapor?ref=zig-0.17#797acdfd4d377a01da84ec037275c2757eef82b4",
+            .hash = "vapor-3.12.7-VGoNdS8zGwD380pnnFNd_HTtJIGffbBn0rPEmqcU0QaM",
         },
         .opaque_ui = .{
-            .path = "../opaque-ui",
+            .url = "git+https://github.com/senet-toolbox/opaque?ref=zig-0.17#3e7cf37e3f6e70b8408990f936b946e99e3fac74",
+            .hash = "opaque_ui-0.0.0-UtoLhI0zGQDArsiI4vyfUP5agSKbMA4N6v1D2KK8omeh",
         },
     },
     .paths = .{

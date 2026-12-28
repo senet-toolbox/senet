@@ -1,14 +1,15 @@
 const std = @import("std");
+const vapor_build = @import("vapor");
 
 fn generateHtml(b: *std.Build, static: bool, atomic: bool) *std.Build.Step {
     const target = b.graph.host;
 
-    const optimize = std.builtin.OptimizeMode.Debug;
+    const optimize = std.lang.Optimize.debug;
 
     // ---------------------
     //  Local modules
     // ---------------------
-    const config_module = b.addModule("config", .{
+    const config_module = b.createModule(.{
         .root_source_file = b.path("src/config.zig"),
         .optimize = optimize,
     });
@@ -28,7 +29,7 @@ fn generateHtml(b: *std.Build, static: bool, atomic: bool) *std.Build.Step {
     vapor_module.addImport("config", config_module);
 
     // Theme — styling layer (depends on vapor)
-    const theme_module = b.addModule("theme", .{
+    const theme_module = b.createModule(.{
         .root_source_file = b.path("src/Theme.zig"),
         .target = target,
         .optimize = optimize,
@@ -56,7 +57,7 @@ fn generateHtml(b: *std.Build, static: bool, atomic: bool) *std.Build.Step {
     opaque_ui_module.addImport("theme", theme_module);
     opaque_ui_module.addImport("config", config_module);
 
-    const components_module = b.addModule("components", .{
+    const components_module = b.createModule(.{
         .root_source_file = b.path("src/components/root.zig"),
         .target = target,
         .optimize = optimize,
@@ -68,7 +69,7 @@ fn generateHtml(b: *std.Build, static: bool, atomic: bool) *std.Build.Step {
     const generator_mod = b.createModule(.{
         .root_source_file = b.path("src/generator.zig"),
         .target = target,
-        .optimize = .Debug,
+        .optimize = .debug,
         .imports = &.{
             .{ .name = "vapor", .module = vapor_module },
             .{ .name = "theme", .module = theme_module }, // ADD THIS
@@ -200,6 +201,9 @@ pub fn build(b: *std.Build) void {
     // ---------------------
     exe.rdynamic = true;
 
+    // `-Ddev`, for quick builds while developing; `metal vapor run` uses it.
+    vapor_build.addDevOption(b, exe);
+
     b.installArtifact(exe);
     b.getInstallStep().dependOn(&b.addInstallBinFile(vapor_dep.namedLazyPath("runtime"), "bundle.min.js").step);
     b.getInstallStep().dependOn(&b.addInstallBinFile(vapor_dep.namedLazyPath("runtime-browser"), "browser.min.js").step);
@@ -210,9 +214,7 @@ pub fn build(b: *std.Build) void {
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.step.dependOn(b.getInstallStep());
 
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     const run_step = b.step("run", "Run the app");
     run_step.dependOn(&run_cmd.step);

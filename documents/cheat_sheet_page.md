@@ -2210,7 +2210,7 @@ const vapor = @import("vapor");
 
 const release = b.step("release", "Build the site to deploy");
 release.dependOn(vapor.addRelease(b, vapor_dep, .{
-    .wasm = release_exe,                 // built with .optimize = .ReleaseSmall
+    .wasm = release_exe,                 // built with .optimize = .small
     .generate = if (generate) b.addRunArtifact(generator_exe) else null,
     .copy = &.{"robots.txt"},
 }));
