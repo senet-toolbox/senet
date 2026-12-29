@@ -24,8 +24,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: senet-toolbox/vapor
-          # Keep in step with the vapor commit pinned in build.zig.zon.
-          ref: 797acdfd4d377a01da84ec037275c2757eef82b4
+          # Keep in step with the vapor version pinned in build.zig.zon.
+          ref: v4.0.0
           path: vapor
           # Needed only if the repository is private:
           # token: ${{ secrets.WORKFLOW_TOKEN }}

@@ -43,8 +43,8 @@
             .hash = "vaporize-0.0.0-EPBNpwETDQDePJqnhwUIiL_w-poLwFhxlOrInQEb_T0-",
         },
         .vapor = .{
-            .url = "git+https://github.com/senet-toolbox/vapor?ref=zig-0.17#797acdfd4d377a01da84ec037275c2757eef82b4",
-            .hash = "vapor-3.12.7-VGoNdS8zGwD380pnnFNd_HTtJIGffbBn0rPEmqcU0QaM",
+            .url = "git+https://github.com/senet-toolbox/vapor?ref=v4.0.0#90502916cbbc4ba37995c573373ffea7827f46a0",
+            .hash = "vapor-4.0.0-VGoNdcgzGwAP6mjRATqk9TEJ7XzxF9uRh04LN4OTDZYv",
         },
         .opaque_ui = .{
             .url = "git+https://github.com/senet-toolbox/opaque?ref=zig-0.17#3e7cf37e3f6e70b8408990f936b946e99e3fac74",
