@@ -2,9 +2,9 @@
 
 # Theme and Icons
 
-Vapor includes its own theming and icon system. Instead of relying on HTML classes or external libraries like Lucide or Font Awesome, you define your own icon set that is passed during compilation, giving you auto-completion and type-safety benefits.
+Vapor includes its own theming and icon system. You list the icons you use from an icon font, such as Bootstrap Icons, in your own icon set. It is passed during compilation, giving you auto-completion and type-safety benefits.
 
-Each Vapor application comes with a `config.zig` file and a `Theme.zig` file.
+Each Vapor application comes with a `config.zig` file and a `Theme.zig` file. A new app has the color tokens `none`, `text`, `background` and `tint`, and the icon `motherboard`. This page's samples use more of them: those shown under [Defining Theme Colors](#theme-system) and [Defining Icons](#icon-system).
 
 ---
 
@@ -92,7 +92,7 @@ pub fn render() void {
         .border(.thin(.palette(.border_color)))
         .font(16, 500, .palette(.text_color))
         .children({
-        //...
+        Text("In the theme's colors").end();
     });
 }
 ```
@@ -125,38 +125,78 @@ pub export fn init() void {
 
 The `ThemeDefinition` struct takes:
 
-- **`name`**: A string identifier for the theme (used for persistence and toggling)
+- **`name`**: `"light"` or `"dark"`
 - **`theme`**: The `Colors` struct containing your color definitions
-- **`default`**: Set to `true` for the theme that should be active on first load
+- **`default`**: Set to `true` for the light theme, which is active unless the dark one is turned on
 
-You can register as many themes as you need:
+Register these two. `Vapor.lib.toggleTheme()` switches between the default theme and the one named `dark`; themes with other names are never shown.
 
-```zig
-Vapor.setGlobalStyleVariables(.{
-    .themes = &[_]Vapor.ThemeDefinition{
-        Vapor.ThemeDefinition{ .name = "light", .theme = Theme.Light, .default = true },
-        Vapor.ThemeDefinition{ .name = "dark", .theme = Theme.Dark },
-        Vapor.ThemeDefinition{ .name = "midnight", .theme = Theme.Midnight },
-        Vapor.ThemeDefinition{ .name = "forest", .theme = Theme.Forest },
-    },
-});
-```
-
-> **Note:** Registering themes adds approximately 11kb to your bundle size.
+On a first visit the theme follows the system: a visitor whose system is dark starts with `dark`. After that it is the one they chose last, which the browser remembers.
 
 {#color-formats}
 
 ### Color Formats
 
-Vapor supports multiple color formats:
+Vapor supports multiple color formats. In `Theme.zig`, use the opaque ones: a theme color loses its alpha, and cannot be a `.palette` itself. To make one see-through, use `.transparentize` where you use the color.
 
-```zig
-.hex("#FF5733")           // Hex string
+```text
+.hex("#FF5733")           // Hex string; also #rgb, #rgba and #rrggbbaa
 .rgba(255, 87, 51, 1)     // Red, green, blue (0-255), alpha (0-1)
+.rgb(255, 87, 51)         // Without alpha
 .white                    // Named colors
 .transparent              // Transparent
 .palette(.text_color)     // Theme token reference
+.transparentize(.palette(.tint), 0.5)   // A color at half strength
 ```
+
+---
+
+{#fonts}
+
+## Fonts
+
+List the font files of your app once, in `init`, after `Vapor.init`. `template.html` then needs no `@font-face`, Google Fonts link or icon stylesheet, and a Mac app uses the same list.
+
+```zig
+pub export fn init() void {
+    Vapor.init(.{});
+    Vapor.setFonts(.{
+        // For texts without a `.fontFamily`
+        .body = "Inter, sans-serif",
+        // The font of icons with a `letter`
+        .icons = "bootstrap-icons",
+        .files = &.{
+            // A variable font has all its weights in one file
+            .{ .family = "Inter", .src = "/assets/fonts/Inter.woff2", .weight = 100, .max_weight = 900 },
+            .{ .family = "Barlow", .src = "/assets/fonts/Barlow-Bold.woff2", .weight = 700 },
+            .{ .family = "Barlow", .src = "/assets/fonts/Barlow-Italic.woff2", .italic = true },
+            .{ .family = "bootstrap-icons", .src = "/assets/fonts/bootstrap-icons.woff2" },
+        },
+    });
+}
+```
+
+Put the files in `assets/fonts/`. Each entry is one file:
+
+- **`family`**: What `.fontFamily` calls it
+- **`src`**: Its path on the site (`.woff2`, `.woff`, `.ttf` or `.otf`)
+- **`weight`**: 100 to 900, 400 if left out. For a variable font, the lightest it has
+- **`max_weight`**: The heaviest a variable font has
+- **`italic`**: `true` for an italic file
+
+Then use a family by its name:
+
+```zig
+Text("In Barlow").fontFamily("Barlow").fontWeight(700).end();
+```
+
+A browser loads a file when a text first uses it, and shows the next font of the family until then. To have one from the start, add this to the head of `template.html`:
+
+```html
+<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter.woff2" crossorigin>
+```
+
+A Mac app needs the files built in, with `.files = &.{"assets/fonts"}` in its build: see [Mac apps](/docs/vapor/concepts/mac-apps).
 
 ---
 
@@ -164,7 +204,7 @@ Vapor supports multiple color formats:
 
 ## Icon System
 
-The icon system maps semantic names to both web font classes and SVG unicode points, allowing the same icon definitions to work across different rendering contexts.
+The icon system gives names to the icons of an icon font. The whole font is loaded, however few of its icons you use.
 
 ### Defining Icons
 
@@ -172,25 +212,20 @@ The icon system maps semantic names to both web font classes and SVG unicode poi
 // config.zig
 pub const IconTokens = struct {
     web: ?[]const u8 = null,
-    svg: ?[]const u8 = null,
+    letter: ?[]const u8 = null,
 
-    pub const list_task = IconTokens{ .web = "bi bi-view-list", .svg = "\u{f0e1}" };
-    pub const cloud_download_fill = IconTokens{ .web = "bi bi-cloud-download-fill", .svg = "\u{f0e2}" };
-    pub const plus = IconTokens{ .web = "bi bi-plus", .svg = "\u{f0fe}" };
-    pub const arrow_right = IconTokens{ .web = "bi bi-arrow-right", .svg = "\u{f0e9}" };
-    pub const clipboard = IconTokens{ .web = "bi bi-clipboard", .svg = "\u{f0ea}" };
-    pub const check = IconTokens{ .web = "bi bi-check", .svg = "\u{f0e7}" };
-    pub const home = IconTokens{ .web = "bi bi-house", .svg = "\u{f0e3}" };
-    pub const cloud_moon = IconTokens{ .web = "bi bi-cloud-moon", .svg = "\u{f0e6}" };
-    pub const search = IconTokens{ .web = "bi bi-search", .svg = "\u{f0e8}" };
-    pub const command = IconTokens{ .web = "bi bi-command", .svg = "\u{f0eb}" };
+    pub const home = IconTokens{ .letter = "\u{f425}" };
+    pub const search = IconTokens{ .letter = "\u{f52a}" };
+    pub const check = IconTokens{ .web = "bi bi-check" };
 };
 ```
 
-Each icon token has two representations:
+Each icon token has one of these:
 
-- **`web`**: CSS class names for web font rendering (e.g., Bootstrap Icons)
-- **`svg`**: Unicode code point for SVG/native rendering
+- **`letter`**: The icon's letter in the font given as `.icons` to [Vapor.setFonts](#fonts). It works on a site and in a [Mac app](/docs/vapor/concepts/mac-apps). The font's own stylesheet has its code, such as `f425` for `.bi-house`; write it as a Zig unicode escape, as above.
+- **`web`**: The icon's CSS classes, for a font whose stylesheet is in `template.html`. A new app uses this, with Bootstrap Icons. A Mac app then needs the stylesheet too, as `icon_css`.
+
+With both, `letter` is used.
 
 ### Using Icons
 
@@ -224,7 +259,7 @@ Icon(.check).style(&.{
 
 ## Complete Example
 
-Here's a example App combining theme colors and icons:
+Here's an example App combining theme colors, fonts and icons:
 
 ```zig
 const Vapor = @import("vapor");
@@ -242,6 +277,11 @@ pub export fn init() void {
             Vapor.ThemeDefinition{ .name = "light", .theme = Theme.Light, .default = true },
             Vapor.ThemeDefinition{ .name = "dark", .theme = Theme.Dark },
         },
+    });
+    // The font of the icons
+    Vapor.setFonts(.{
+        .icons = "bootstrap-icons",
+        .files = &.{.{ .family = "bootstrap-icons", .src = "/assets/fonts/bootstrap-icons.woff2" }},
     });
 
     Vapor.Page(.{ .route = "/" }, App, null);
@@ -277,7 +317,7 @@ fn App() void {
             .border(.round(.palette(.border_color), .all(6)))
             .pointer()
             .children({
-            Icon(.cloud_moon)
+            Text("Light / dark")
                 .font(16, 400, .palette(.text_color))
                 .end();
         });
@@ -295,6 +335,5 @@ fn App() void {
 | --------------- | ------------------ | ----------------------- |
 | Type safety     | ❌ String-based    | ✅ Compile-time checked |
 | Auto-completion | ❌ None            | ✅ Full IDE support     |
-| Bundle size     | ❌ Full icon font  | ✅ Only used icons      |
 | Typo protection | ❌ Silent failures | ✅ Compile errors       |
-| Cross-platform  | ❌ Web-only        | ✅ Web + Native SVG     |
+| Cross-platform  | ❌ Web-only        | ✅ Web and Mac apps     |

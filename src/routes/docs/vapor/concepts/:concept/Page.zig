@@ -14,7 +14,6 @@ const Styling = @import("styling/Page.zig");
 const Layout = @import("layouts/Page.zig");
 const Hooks = @import("hooks/Page.zig");
 const Vaporize = @import("vaporize/Page.zig");
-const CsrVsSsr = @import("csr_vs_ssr/Page.zig");
 const CodexEngine = @import("codex-engine/Page.zig");
 const Performance = @import("performance/Page.zig");
 const Animation = @import("animation/Page.zig");
@@ -33,6 +32,8 @@ const ApiCheatSheet = @import("api/Page.zig");
 const Components = @import("components/Page.zig");
 const CommonPatterns = @import("common-patterns/Page.zig");
 const Gotchas = @import("gotchas/Page.zig");
+const Releasing = @import("releasing/Page.zig");
+const MacApps = @import("mac-apps/Page.zig");
 const AskAnLLM = @import("ask-an-llm/Page.zig");
 
 const Routes = enum {
@@ -61,6 +62,10 @@ const Routes = enum {
     todo,
     api,
     @"ask-an-llm",
+    @"react-to-vapor",
+    releasing,
+    @"mac-apps",
+    @"ui-components",
 };
 
 // Initialization
@@ -75,7 +80,7 @@ pub fn init() void {
     Reactivity.init();
     Kit.init();
     NewToZig.init();
-    // Opaque.init();
+    Opaque.init();
     // // // Gotchas.init();
     // // // JSLibs.init();
     Events.init();
@@ -87,7 +92,6 @@ pub fn init() void {
     Performance.init();
     Tutorials.init();
     // // Tutorials.init();
-    // // CsrVsSsr.init();
     CodexEngine.init();
     Memory.init();
     // Todo.init();
@@ -100,6 +104,8 @@ pub fn init() void {
     CommonPatterns.init();
     Gotchas.init();
     AskAnLLM.init();
+    Releasing.init();
+    MacApps.init();
 }
 
 fn getRender(path: []const u8) ?*const fn () void {
@@ -175,9 +181,18 @@ fn getRender(path: []const u8) ?*const fn () void {
                 .@"ask-an-llm" => {
                     return AskAnLLM.render;
                 },
-                // .csr_vs_ssr => {
-                //     return CsrVsSsr.render;
-                // },
+                .@"react-to-vapor" => {
+                    return ReactToVapor.render;
+                },
+                .releasing => {
+                    return Releasing.render;
+                },
+                .@"mac-apps" => {
+                    return MacApps.render;
+                },
+                .@"ui-components" => {
+                    return Opaque.render;
+                },
                 .@"codex-engine" => {
                     return CodexEngine.render;
                 },

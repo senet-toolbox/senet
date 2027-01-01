@@ -30,9 +30,34 @@ jobs:
           # Needed only if the repository is private:
           # token: ${{ secrets.WORKFLOW_TOKEN }}
 
+      - name: Check links between the docs
+        working-directory: senet-website
+        run: python3 scripts/check-doc-links.py
+
       - name: Check every documented Vapor symbol resolves
         working-directory: senet-website
         run: python3 scripts/check-docs-api.py --vapor ../vapor
+
+  samples:
+    name: Samples compile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: senet-website
+
+      - uses: actions/checkout@v4
+        with:
+          repository: senet-toolbox/reverb
+          path: reverb
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.0
+
+      - name: Compile every sample in documents/
+        working-directory: senet-website
+        run: python3 scripts/check-samples.py --reverb ../reverb
 
   # build.zig.zon pins vapor, vaporize and opaque-ui, so nothing else is
   # checked out.

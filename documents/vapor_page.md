@@ -45,9 +45,11 @@ function Counter() {
 
 ## Quickstart
 
-#### Build small Blogs to full-blown production apps, without installing a single dependency.
+#### Build small Blogs to full-blown production apps, without a single JavaScript dependency.
 
 @video
+
+You need [Zig 0.17.0](/install). Then install metal, Vapor's command line tool:
 
 %curl -sSL https://raw.githubusercontent.com/senet-toolbox/metal/main/install.sh | bash
 
@@ -55,13 +57,17 @@ function Counter() {
 
 %cd my-app && metal vapor run
 
+When it is ready for the world, `metal vapor release` makes the site to upload: see [Releasing](/docs/vapor/concepts/releasing).
+
+> Vapor is young, and its API still moves. A change that breaks apps gets a new major version, with a note on how to move.
+
 {#vapor-is-simple}
 
 ## Vapor is simple by nature
 
-- **Bundle sizes that grow logarithmically** — A hello world is **65KB** (Brotli). A full Shadcn-style component library site with its own chart lib, data tables, dashboard templates, and kanban boards? **453KB**. A Sentry/Supabase/Postman-scale dashboard? **379KB**. Zero external dependencies for any of it.
+- **Small downloads** — With Vapor 4.6.0 and Brotli, a hello world is about **128KB**: 111KB of WASM and 17KB of JavaScript. This site, with its Markdown parser, syntax highlighter and forms, is **270KB** of WASM. Zero external dependencies for any of it.
 - **Back to the Basics** - Your components are Zig functions. Your state is variables. Your events are function calls. That's the whole API.
-- **Powerful Styling** - Styling is built into the component API, no CSS files or class strings needed.
+- **Powerful Styling** - Styling is built into the component API, no CSS files or class strings needed. Have a style sheet already? `.class` works too.
 
 {#how-it-works}
 
@@ -76,9 +82,11 @@ The browser also receives your compact _`vapor.wasm`_ binary, and a thin JS glue
 seamlessly taking control of the page. These are both in sync, since they are generated from the same source code and engine.
 
 **Native Performance Runtime**
-From that point on, all UI updates, routing, and logic are handled directly by high-performance WebAssembly, not JavaScript, giving you a smooth, native-like feel in the browser.
+From that point on, your logic, routing, and working out what changed all run in WebAssembly. Only the changes themselves go through the JS bridge, to the page.
 
 **You write Zig, it compiles to WASM, it runs in the browser. That's it.**
+
+The same app can also run in a Mac window, without a browser. That is experimental: see [Mac Apps](/docs/vapor/concepts/mac-apps).
 
 {#why-zig}
 

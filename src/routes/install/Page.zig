@@ -82,8 +82,11 @@ pub fn render() void {
                 .position = .{ .type = .absolute, .bottom = .percent(5), .left = .percent(20) },
                 .size = .hw(.percent(30), .mobileDesktopPercent(40, 30)),
             }).end();
+            Text("You need Zig 0.17.0. ZVM installs it, together with its editor support, ZLS:").font(16, null, .palette(.text_color)).end();
+            code_snippet("zvm i --zls 0.17.0");
+            Text("Then install metal, and create an app:").font(16, null, .palette(.text_color)).end();
             code_snippet("curl -sSL https://raw.githubusercontent.com/senet-toolbox/metal/main/install.sh | bash");
-            code_snippet("metal create vapor myapp");
+            code_snippet("metal vapor create my-app");
             code_snippet("cd my-app && metal vapor run");
         });
     });

@@ -2,7 +2,8 @@ const std = @import("std");
 const Vapor = @import("vapor");
 const Binded = Vapor.Element;
 const HooksCtx = Vapor.HooksCtx;
-const menu_items = @import("../components/DocNavbar.zig").menu_items;
+const menu_items = @import("../components/DocNavbar.zig").menu_items ++
+    @import("../routes/docs/reverb/menu.zig").menu_items;
 const MenuItem = @import("../components/DocNavbar.zig").MenuItem;
 const goto = @import("../components/DocNavbar.zig").goto;
 const Theme = @import("theme");
@@ -61,7 +62,7 @@ fn handleKeyPresses(_: *Binded, evt: *Vapor.Event) void {
 
     const total_items: usize = dynamic_menu_items.items.len;
 
-    if (std.mem.eql(u8, "ArrowDown", key)) {
+    if (total_items > 0 and std.mem.eql(u8, "ArrowDown", key)) {
         if (current_index + 1 < total_items) {
             current_index += 1;
         } else {
@@ -80,7 +81,7 @@ fn handleKeyPresses(_: *Binded, evt: *Vapor.Event) void {
         scrollItemIntoView(current_index);
     }
 
-    if (std.mem.eql(u8, "ArrowUp", key)) {
+    if (total_items > 0 and std.mem.eql(u8, "ArrowUp", key)) {
         if (current_index > 0) {
             current_index -= 1;
         } else {
@@ -119,12 +120,15 @@ fn clear() void {
     dynamic_menu_items.appendSlice(menu_items);
 }
 
-/// Searches the item's title and all relevant fields within its tags.
+/// Searches the item's title, its sections, and all relevant fields within its tags.
 fn search(evt: *Vapor.Event) void {
     const text = evt.text();
 
     // Clear the list to rebuild it for the new search
     dynamic_menu_items.clearRetainingCapacity();
+    // Enter opens the first result
+    current_index = 0;
+    defer current_item = if (dynamic_menu_items.items.len > 0) dynamic_menu_items.items[0] else null;
 
     // If the search box is empty, show all items
     if (text.len == 0) {
@@ -142,7 +146,17 @@ fn search(evt: *Vapor.Event) void {
             found_match = true;
         }
 
-        // 2. If no match yet, search through the tags
+        // 2. If no match yet, search through the sections
+        if (!found_match) {
+            for (item.sections) |section| {
+                if (std.ascii.startsWithIgnoreCase(section.title, text)) {
+                    found_match = true;
+                    break;
+                }
+            }
+        }
+
+        // 3. If no match yet, search through the tags
         if (!found_match) {
             for (item.tags) |tag| {
                 // Check tag's sub_title and description
@@ -168,7 +182,7 @@ fn search(evt: *Vapor.Event) void {
             }
         }
 
-        // 3. If a match was found anywhere, add the item to the dynamic list
+        // 4. If a match was found anywhere, add the item to the dynamic list
         if (found_match) {
             dynamic_menu_items.append(item);
         }
@@ -273,7 +287,7 @@ pub fn render() void {
                     }).end();
                 });
 
-                TextFmt("Results {d}", .{3}).style(&.{
+                TextFmt("Results {d}", .{dynamic_menu_items.items.len}).style(&.{
                     .visual = .{ .font_weight = 700, .font_size = 14 },
                     .size = .{ .width = .percent(100) },
                     .margin = .{ .top = 20 },

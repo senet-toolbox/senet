@@ -5,6 +5,7 @@ const Navbar = @import("components/Navbar.zig");
 const DocsNavbar = @import("components/DocNavbar.zig");
 const VaporDocs = @import("routes/docs/vapor/Page.zig");
 const VaporDocsConcepts = @import("routes/docs/vapor/concepts/:concept/Page.zig");
+const ReverbDocs = @import("routes/docs/reverb/Page.zig");
 const MetalDocs = @import("routes/docs/metal/Page.zig");
 const Huh = @import("routes/huh/Page.zig");
 const Install = @import("routes/install/Page.zig");
@@ -53,16 +54,10 @@ fn TestPage() void {
     Vapor.Text("Hello, world!").end();
 }
 
-fn ReverbPage() void {
-    Vapor.Center().size(.full).children({
-        Vapor.Text("Comming Soon").end();
-    });
-}
-
 fn initPages() void {
     RootPage.init();
     Error.init();
-    Vapor.Page(.{ .route = "/docs/reverb" }, ReverbPage, null);
+    ReverbDocs.init();
     VaporDocs.init();
     VaporDocsConcepts.init();
     MetalDocs.init();
@@ -79,6 +74,7 @@ const style_config = Vaporize.StyleConfig{
     .text_style = .{
         .visual = .{ .text_color = .palette(.text_color) },
     },
+    .link_style = .{ .visual = .{ .text_color = .palette(.tint) } },
     .heading_style = .{ .visual = .{ .text_color = .palette(.text_color) } },
     .text_field_style = .{
         .size = .hw(.px(38), .percent(100)),

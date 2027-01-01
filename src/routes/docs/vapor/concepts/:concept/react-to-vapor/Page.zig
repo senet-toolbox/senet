@@ -1,5 +1,6 @@
 const std = @import("std");
 const Vapor = @import("vapor");
+const prepare = @import("../../../../../../components/Document.zig").prepare;
 const Compiler = @import("../../../../../../main.zig");
 const Fetch = Vapor.Fetch.Request;
 const Loader = @import("components").Loader;
@@ -20,7 +21,7 @@ var content: Content.new("") = undefined;
 var generated_markdown: Compiler.vaporize.MarkDown(.{}) = .{};
 
 pub fn init() void {
-    Page(.{ .route = "react-to-vapor" }, render, null);
+    Page(.{ .route = "/react-to-vapor" }, renderOld, null);
 
     f = Fetch.fetch("/documents/react_to_vapor_page.md", .{ .method = .GET });
     f.?.handle(handlePage, .{});
@@ -32,7 +33,7 @@ fn handlePage(resp: Vapor.Fetch.Result) void {
         .ok => |data| {
             content.content_text = data.body;
             page = data.body;
-            markdown.compile(page) catch |err| {
+            markdown.compile(prepare(page)) catch |err| {
                 std.log.err("Failed to compile markdown: {any}", .{err});
                 return;
             };
@@ -58,40 +59,20 @@ pub fn render() void {
                 Loader.render();
             },
             .ok => {
-                Row().style(&.{
-                    .size = .w(.percent(100)),
-                    .layout = .top_center,
-                    .padding = .xy(12, 64),
-                    .visual = .{
-                        .layer = .grid(32, 1, .transparentize(.palette(.grid_color), 0.9)),
-                        .border = .{
-                            .thickness = .horizontal(1),
-                            .color = .palette(.border_color_light),
-                        },
-                    },
-                    .position = .relative,
-                }).children({
-                    Row().style(&.{
-                        .size = .w(.percent(80)),
-                        .child_gap = 16,
-                        .direction = .column,
-                        .layout = .{ .x = .start, .y = .start },
-                    }).children({
-                        Row().style(&.{
-                            .child_gap = 4,
-                            .direction = .column,
-                            .size = .hw(.percent(100), .percent(100)),
-                            .layout = .{},
-                        }).children({
-                            component();
-                        });
-                    });
-                });
-                // content.content(component);
+                content.content(component);
             },
             .err => {
                 Error.render();
             },
         }
     }
+}
+
+/// The page at its old address, outside /docs and so without the sidebar.
+fn renderOld() void {
+    Vapor.Center().width(.percent(100)).padding(.{ .top = 120, .bottom = 80 }).children({
+        Row().width(.mobileDesktopPercent(100, 60)).children({
+            render();
+        });
+    });
 }

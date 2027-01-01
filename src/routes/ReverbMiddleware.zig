@@ -1,42 +1,48 @@
 const std = @import("std");
-const Canopy = @import("canopy");
+const reverb = @import("reverb");
+const Context = reverb.Context;
+
+const Config = struct {
+    port: u16 = 8080,
+    max: usize = 1024,
+    max_body_size: usize = 1024 * 1024,
+};
+const Server = reverb.Server(Config);
 
 const User = struct {
+    id: []const u8 = "",
     name: []const u8,
 };
 
 // Get a user by ID
 fn getUser(ctx: *Context) !void {
-    const id = try ctx.param("id");
-    const user = try Canopy.db.get(User, id);
-    try ctx.JSON(user);
+    const id = ctx.param("id") orelse return ctx.ERROR(400, "No id");
+    try ctx.JSON(User, .{ .id = id.value, .name = "Ziggy" });
 }
 
-// Create a new user
+// Create a new user, from the JSON in the body
 fn createUser(ctx: *Context) !void {
     var user: User = undefined;
     try ctx.bind(User, &user);
-    try Canopy.db.insert(user);
     try ctx.STRING("User created!");
 }
 
-// Middleware
-fn logger(next: Next, ctx: *Context) !void {
-    const start = std.time.milliTimestamp();
-    defer std.debug.print("Request took {d}ms\n", .{std.time.milliTimestamp() - start});
-
-    try next(ctx);
+// Middleware: returns what runs next
+fn logger(next: Server.Next, ctx: *Context) !Server.Next {
+    std.log.info("{s}", .{ctx.route});
+    return next;
 }
 
 pub fn main() !void {
-    // Initialize the server
-    // ...
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
 
-    Canopy.db.connect() catch |err| {
-        std.debug.print("Failed to connect to database: {s}\n", .{err});
-        return;
-    };
+    var server: Server = undefined;
+    try server.new(.{}, arena.allocator());
+    defer server.deinit();
 
-    try server.get("/:id", getUser, &.{logger});
-    try server.post("/", createUser, &.{logger});
+    try server.get("/users/:id", getUser, &.{logger});
+    try server.post("/users", createUser, &.{logger});
+
+    try server.listen();
 }

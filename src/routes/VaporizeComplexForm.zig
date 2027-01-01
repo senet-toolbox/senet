@@ -4,12 +4,7 @@ const Vaporize = @import("vaporize");
 const Validation = Vaporize.Validation;
 const ValidationError = Vaporize.ValidationError;
 
-const Row = Vapor.Row;
-const Text = Vapor.Text;
-const Compiler = @import("../main.zig");
 const Select = @import("opaque-ui").Select;
-
-const Currency = enum { usd, eur };
 
 const Country = enum { US, CA, UK };
 

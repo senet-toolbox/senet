@@ -3,7 +3,6 @@ const Vapor = @import("vapor");
 const Types = Vapor.Types;
 const Dynamic = Vapor.Dynamic;
 const Element = Vapor.Element;
-const Signal = Vapor.Signal;
 const Kit = Vapor.Kit;
 const logo = @embedFile("logo.svg");
 const Binded = Vapor.Element;
@@ -15,10 +14,11 @@ const Svg = Vapor.Svg;
 const Button = Vapor.Button;
 const Center = Vapor.Center;
 const Icon = Vapor.Icon;
-const menu_items = @import("../../../components/DocNavbar.zig").menu_items;
+const docs = @import("../../../components/DocNavbar.zig").docs;
 const MenuItem = @import("../../../components/DocNavbar.zig").MenuItem;
 const goto = @import("../../../components/DocNavbar.zig").goto;
 
+var menu_items: []const MenuItem = docs[0].items;
 var current_route: usize = 0;
 
 fn gotoNextRoute() void {
@@ -45,9 +45,12 @@ fn getNextPathItem() ?MenuItem {
 }
 
 fn setCurrentRoute(path: []const u8) void {
-    for (menu_items, 0..) |route, i| {
-        if (std.mem.eql(u8, path, route.link)) {
-            current_route = i;
+    for (docs) |doc| {
+        for (doc.items, 0..) |route, i| {
+            if (std.mem.eql(u8, path, route.link)) {
+                menu_items = doc.items;
+                current_route = i;
+            }
         }
     }
 }
@@ -110,7 +113,7 @@ pub fn render() void {
     setCurrentRoute(path);
     Row().style(&.{
         .size = .w(.percent(100)),
-        .layout = .x_between_center,
+        .layout = if (getPrevPath() == null) .right_center else .x_between_center,
         .spacing = 32,
     }).children({
         if (getPrevPath()) |item| {

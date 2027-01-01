@@ -1,5 +1,6 @@
 const std = @import("std");
 const Vapor = @import("vapor");
+const prepare = @import("../../../../../../components/Document.zig").prepare;
 const Vaporize = @import("vaporize");
 const Content = @import("../../../../../../components/Content.zig");
 const reinit = @import("../../../../../../components/DocNavbar.zig").reinit;
@@ -24,7 +25,7 @@ fn handlePage(resp: Vapor.Fetch.Result) void {
         .ok => |data| {
             content.content_text = data.body;
             page = data.body;
-            markdown.compile(data.body) catch |err| {
+            markdown.compile(prepare(data.body)) catch |err| {
                 std.log.err("Failed to compile markdown: {any}", .{err});
                 return;
             };

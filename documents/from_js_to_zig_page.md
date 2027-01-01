@@ -14,21 +14,22 @@ This section will get you comfortable in about 10 minutes.
 
 ```zig
 // mutable (can change)
-var count = 0;
-var name = "hello";
+var count: i32 = 0;
+var name: []const u8 = "hello";
 
 // immutable (cannot change)
 const max_size = 100;
 const title = "my app";
 ```
 
-`var` for things that change, `const` for things that don't.
+`var` for things that change, `const` for things that don't. A `var` needs its type written down: `i32` is a whole number, `[]const u8` a string. We will get to both below.
 
 **javascript equivalent:**
 
 ```js
 let count = 0;
-const maxsize = 100;
+let name = "hello";
+const maxSize = 100;
 ```
 
 {#functions}
@@ -73,7 +74,7 @@ var message: []const u8 = "hello world";
 what does `[]const u8` mean?
 
 - `u8` = a byte (each character is a byte)
-- `[]` = a bunch of them in a row (an array)
+- `[]` = a bunch of them in a row (a slice: where they start, and how many there are)
 - `const` = the characters themselves can't be changed
 
 **translation:** "a string."
@@ -87,15 +88,25 @@ var name: []const u8 = "vapor";
 const url: []const u8 = "/home";
 ```
 
-⚠️ **pro tip:** zig often infers types, so you can frequently just write:
+⚠️ **pro tip:** zig infers the type of a `const`, so there you can just write:
 
 ```zig
+const greeting = "hello";
+```
+
+Write the type for a `var`. Without it, zig takes the text's exact length as part of the type, and you can only ever put another 5 letters in it:
+
+```zig fails
 var greeting = "hello";
+
+fn change() void {
+    greeting = "goodbye"; // Won't compile!
+}
 ```
 
 #### handiness
 
-since `[]const u8` is an array of bytes, you can index into it or pull out slices of it.
+since `[]const u8` is a row of bytes, you can index into it or pull out slices of it.
 
 ```zig
 const hello_world: []const u8 = "hello world";
@@ -115,15 +126,15 @@ this is a very handy feature, and is used throughout vapor, for example with url
 
 zig has no concept of ternary statements, but we can use if statements to achieve the same effect.
 
-```zig
+```zig in:from-js-if
 if (count > 10) {
     // do something
 } else {
     // do something else
 }
 
-const flag = if (is_active) "America" else "Denmark";
-const flag = is_active ? "America" : "Denmark" ❌ // Error: ternary operator is not allowed;
+// where javascript has: isActive ? "America" : "Denmark"
+const country = if (is_active) "America" else "Denmark";
 ```
 
 `if else if else` statement are identical to javascript. no surprises here.
@@ -132,34 +143,29 @@ const flag = is_active ? "America" : "Denmark" ❌ // Error: ternary operator is
 
 ### loops
 
-```zig
+```zig in:from-js-loops
 // loop through items
 for (items) |item| {
     Text(item).end();
 }
 
-// with index
+// with index (note the 0..)
 for (items, 0..) |item, index| {
-    Text(item).end();
+    Vapor.TextFmt("{d}: {s}", .{ index, item }).end();
+}
+
+// index only
+for (0..items.len) |index| {
+    Text(index).end();
 }
 
 // while loop
 while (count < 10) {
     count += 1;
 }
-
-// ✅ Value only
-for (items) |item| { }
-
-// ✅ Index only
-for (0..items.len) |i| { }
-
-// ✅ Both value AND index (note the 0..)
-for (items, 0..) |item, i| { }
-
-// ❌ Wrong - can't use |_, i| without 0..
-for (items) |_, i| { }  // Won't compile!
 ```
+
+zig does not let you name something you do not use. write `_` for it, or leave the index out.
 
 **javascript equivalent:**
 
@@ -168,7 +174,7 @@ for (const item of items) {
   // ...
 }
 
-items.foreach((item, index) => {
+items.forEach((item, index) => {
   // ...
 });
 
@@ -184,12 +190,14 @@ the `|item|` syntax is called "capture" - it's just how zig names the loop varia
 ### Structs (like objects)
 
 ```zig
-const user = struct {
+// the type, with a capital letter
+const User = struct {
     name: []const u8,
     age: u32,
 };
 
-var user = user{
+// one user
+const user = User{
     .name = "alice",
     .age = 30,
 };
@@ -209,7 +217,7 @@ const user = {
 const username = user.name;
 ```
 
-the only difference: zig uses `.name = value` instead of `name: value`.
+two differences: you describe the type first, and zig uses `.name = value` instead of `name: value`.
 
 {#the-dot-brace-pattern}
 
@@ -218,11 +226,13 @@ the only difference: zig uses `.name = value` instead of `name: value`.
 you'll see this everywhere in vapor:
 
 ```zig
-// The left side is the function, the right side are the args
-printCount(.{ .count = 12 })
-
 fn printCount(args: struct { count: i32 }) void {
-    std.log.info(("Count: {d}", .{args.count});
+    std.log.info("Count: {d}", .{args.count});
+}
+
+fn example() void {
+    // The left side is the function, the right side are the args
+    printCount(.{ .count = 12 });
 }
 ```
 
@@ -243,14 +253,16 @@ same concept, slightly different punctuation.
 
 ### printing / debugging
 
-```zig
+```zig in:from-js-printing
 // print to console
 std.log.info("hello", .{}); // info
 std.log.debug("count is: {d}", .{count}); // debug
 std.log.err("name is: {s}", .{name}); // error
 ```
 
-the `{d}` means "digit" (number), `{s}` means "string". the `.{}` passes the values to insert.
+the `{d}` means "decimal" (a number), `{s}` means "string". the `.{}` passes the values to insert.
+
+the lines go to the browser's console because `src/main.zig` of a new app sends `std.log` there, with `.logFn = Vapor.lib.log`.
 
 **javascript equivalent:**
 
@@ -302,7 +314,7 @@ pub fn render() void {
     Box().layout(.center).spacing(16).children({
         Text(message).font(18, 400, .black).end();
 
-        Button(handleclick, .{}).children({
+        Button(handleclick, .{}).background(.vapor_blue).padding(.xy(16, 8)).children({
             Text("click me").font(16, 700, .white).end();
         });
 
@@ -323,8 +335,8 @@ Keep this handy for your first few hours:
 | ---------------------- | -------------------------------- |
 | `let x = 0`            | `var x: i32 = 0`                 |
 | `const x = 0`          | `const x: i32 = 0`               |
-| `"hello"`              | `"hello"` (type is `[]const u8`) |
-| `function fn() {}`     | `fn name() void {}`              |
+| `let s = "hello"`      | `var s: []const u8 = "hello"`    |
+| `function name() {}`   | `fn name() void {}`              |
 | `console.log(x)`       | `std.log.info("{d}", .{x})`      |
 | `for (const x of arr)` | `for (arr) \|x\|`                |
 | `{ key: value }`       | `.{ .key = value }`              |
@@ -337,4 +349,4 @@ Keep this handy for your first few hours:
 
 Now that you're comfortable with the basics, you're ready to build something real.
 
-Head over to [making a button](#making-a-button) to create your first interactive vapor component.
+Head over to [Components](/docs/vapor/concepts/components) to create your first interactive vapor component, or build a whole game in the [Tic-Tac-Toe tutorial](/docs/vapor/concepts/tutorials).

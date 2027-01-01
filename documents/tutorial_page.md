@@ -18,7 +18,7 @@ By the end, you'll have a working game and a solid understanding of Vapor's fund
 
 ## Prerequisites
 
-Before starting, make sure you have Vapor installed:
+You need [Zig 0.17.0](/install). Install metal, Vapor's command line tool, then create an app and run it:
 
 %curl -sSL https://raw.githubusercontent.com/senet-toolbox/metal/main/install.sh | bash
 
@@ -39,10 +39,11 @@ tictactoe/
 ├── src/
 │   ├── main.zig          # Entry point
 │   └── routes/
-│       └── home/
-│           └── Page.zig   # Our game lives here
+│       └── Page.zig      # Our game lives here
 └── template.html
 ```
+
+A new app already has these files. `routes/Page.zig` is the page you see at `/`: empty it, and we will fill it with our game.
 
 {#game-state}
 
@@ -57,8 +58,8 @@ First, let's think about what state our game needs:
 
 In Vapor, state lives **outside** the render function. This is different from React where you'd use `useState`. Let's define our state:
 
-```zig
-// src/routes/home/Page.zig
+```zig in:tutorial-state
+// src/routes/Page.zig
 const std = @import("std");
 const Vapor = @import("vapor");
 const Box = Vapor.Box;
@@ -78,7 +79,7 @@ pub fn init() void {
 }
 ```
 
-Register the page from `src/main.zig`: call `@import("routes/home/Page.zig").init();` after `Vapor.init(.{});`.
+`src/main.zig` of a new app calls this `init()`, after `Vapor.init(.{})`, so the page is registered. It will not build yet: `render` comes next.
 
 **Key Insight:** In Vapor, `null` represents an empty cell. `true` represents X, and `false` represents O. This is idiomatic Zig - using optionals (`?bool`) to represent "maybe a value".
 
@@ -88,7 +89,7 @@ Register the page from `src/main.zig`: call `@import("routes/home/Page.zig").ini
 
 Now let's create the visual board. We'll use a grid of 9 cells:
 
-```zig
+```zig in:tutorial-render
 fn render() void {
     Center().height(.percent(100)).background(.hex("#ecf0f1")).children({
         Box().direction(.column).layout(.center).spacing(16).children({
@@ -120,7 +121,7 @@ Notice how we break the UI into smaller functions: `renderStatus()` and `renderB
 
 The board is a 3x3 grid. We'll use Vapor's `Box` component with a `wrap` modifier:
 
-```zig
+```zig in:tutorial-board
 fn renderBoard() void {
     Box().width(.px(306)).wrap(.wrap).children({
         for (0..9) |i| {
@@ -171,6 +172,7 @@ fn renderCell(index: usize) void {
 2. **Conditional Rendering:** Standard `if` statements work naturally
 3. **Button arguments:** `Button(makeMove, .{index})` lets us pass context data to our click handler
 4. **Vapor.Types.Color:** One colour type covers both text and backgrounds
+5. **Animations:** `"winPulse"` and `"place"` do nothing yet. We will make them in step 7
 
 {#game-logic}
 
@@ -178,7 +180,7 @@ fn renderCell(index: usize) void {
 
 Now for the heart of our game - the logic that handles moves and determines winners:
 
-```zig
+```zig in:tutorial-logic
 fn makeMove(index: usize) void {
     // Ignore clicks if game is over or cell is taken
     if (game_over) return;
@@ -264,7 +266,7 @@ fn resetGame() void {
 
 Let's add a status message that shows whose turn it is or who won:
 
-```zig
+```zig in:tutorial-status
 fn renderStatus() void {
     const message: []const u8 = if (game_over)
         if (winner) |is_x|
@@ -349,9 +351,9 @@ const reset_button_style = Vapor.Style{
 
 ## Step 7: Add Animations
 
-Let's add animations for placing pieces and highlighting wins:
+Let's make the two animations that `renderCell` names. They go at the top of the file, and this `init()` takes the place of the one from step 1:
 
-```zig
+```zig in:tutorial-animations
 const Animation = Vapor.Animation;
 
 // Define animations at file scope
@@ -371,16 +373,15 @@ const place_animation = Animation.init("place")
 
 pub fn init() void {
     // Build animations after Vapor initialization
-    Animation.new(); // once, before any .build()
     win_animation.build();
     place_animation.build();
     Vapor.Page(.{ .route = "/" }, render, null);
 }
 ```
 
-Apply animations in your render code:
+These are the lines in `renderCell` that play them:
 
-```zig
+```zig in:tutorial-apply
 // For winning cells
 if (is_winning) {
     cell = cell.animation("winPulse");
@@ -400,7 +401,7 @@ Text(if (is_x) "X" else "O")
 Here's the full implementation:
 
 ```zig
-// src/routes/home/Page.zig
+// src/routes/Page.zig
 const std = @import("std");
 const Vapor = @import("vapor");
 const Animation = Vapor.Animation;
@@ -483,7 +484,6 @@ const reset_button_style = Vapor.Style{
 // INITIALIZATION
 // ============================================
 pub fn init() void {
-    Animation.new();
     win_animation.build();
     place_animation.build();
     Vapor.Page(.{ .route = "/" }, render, null);
@@ -667,6 +667,12 @@ fn resetGame() void {
 }
 
 ```
+
+{#react-version}
+
+### The same game in React
+
+For comparison, here it is with React, Tailwind and Framer Motion:
 
 ```tsx
 import React, { useState } from "react";

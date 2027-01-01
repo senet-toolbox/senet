@@ -2,9 +2,9 @@
 
 # Styling
 
-Vapor treats styling, like Zig itself, there is no scoping, namespacing, css classes, ect. Just pure Zig code.
+Vapor treats styling like Zig itself: you write no scoping, namespacing or css classes. Just pure Zig code. Vapor generates the classes.
 
-In Vapor, we reconcile the styles, and so not only is everything deduped, but also consolidated. A typical 50kb CSS file, is reduced to a single 10kb CSS file, when using Vapor.
+In Vapor, we reconcile the styles, and so everything is deduped and consolidated: elements with the same style share its generated classes.
 
 ### Three approaches to styling
 
@@ -12,13 +12,15 @@ In Vapor, we reconcile the styles, and so not only is everything deduped, but al
 2. Style Structs
 3. Inline String Styles
 
+You can also give an element a class of [your own](#class-order).
+
 {#new-approach}
 
 ## New approach
 
-Vapor has taken a completely new approach. In the very early stages of Vapor's creation, an entire ui layout algorithmn
-was built from scratch. The aim of this was, to design an ergonmic, and usable simple styling system, for developers to work
-with. Today, Vapor does not use this ui algo, due to the benefits of the browser's dom engine, but still uses the same styling api interface.
+Vapor has taken a completely new approach. In the very early stages of Vapor's creation, an entire ui layout algorithm
+was built from scratch. The aim of this was to design an ergonomic, simple styling system for developers to work
+with. Today, the browser lays out a site, and Vapor's own layout engine lays out a [Mac app](/docs/vapor/concepts/mac-apps). Both use the same styling api.
 
 To center any element in Vapor (including "text")
 
@@ -116,6 +118,14 @@ _Think of it as a set of css classes, all being combined optimally, into multipl
 
 - `.font(u8, ?u16, ?Color)`
 
+- `.letterSpacing(f32)`, `.lineHeight(f32)`, in pixels
+
+- `.textTransform(TextTransform)`
+
+- `.overflowWrap(OverflowWrap)`
+
+- `.maxLines(u8)`
+
 - `.pos(Position)`
 
 - `.size(Size)`
@@ -124,7 +134,11 @@ _Think of it as a set of css classes, all being combined optimally, into multipl
 
 - `.height(Sizing)`
 
-- `.zIndex(i16)`
+- `.minWidth(Sizing)`, `.maxWidth(Sizing)`, `.minHeight(Sizing)`, `.maxHeight(Sizing)`, in `.px` or `.percent`
+
+- `.shrink(bool)`
+
+- `.zIndex(i16)`, 1 or more
 
 - `.blur(u8)`
 
@@ -154,6 +168,8 @@ _Think of it as a set of css classes, all being combined optimally, into multipl
 
 - `.duration(u32)`
 
+- `.transition(Transition)`
+
 - `.listStyle(ListStyle)`
 
 - `.outline(Outline, ?Color)`
@@ -172,62 +188,93 @@ _Think of it as a set of css classes, all being combined optimally, into multipl
 
 - `.ariaLabel([]const u8)`
 
-- `ect...`
+- `etc...`, see the [API cheat sheet](/docs/vapor/concepts/api#styling-reference)
 
 {#style-struct}
 
-## const Style = struct { ... }
+## const Style = struct
 
-The second type of styling in Vapor is the `Style` struct. This is contains all the styling properties, and is passed to the
-components, via the `style(*const Style)` function. This is handy when we have a common style, shared across the application.
+The second type of styling in Vapor is the `Style` struct. It contains all the styling properties, and is passed to the
+components via the `style(*const Style)` function. This is handy when we have a common style, shared across the application.
 
 ### what about .style(&style)?
 
 when using a Style struct, the syntax changes slightly:
 
 ```zig
-// builder chain → .children({})
-Button(click, .{}).padding(.all(8)).children({
-    Text("click").end();
-});
-
-Button(click, .{}).style(&button_style).children({
-    Text("click").end();
-});
-
 const button_style = Vapor.Style{
     .layout = .center,
     .size = .hw(.px(48), .px(160)),
     .padding = .all(8),
     .visual = .{ .border = .thin(.black), .background = .white },
 };
+
+var selected: u32 = 0;
+
+fn select(number: u32) void {
+    selected = number;
+}
+
+fn render() void {
+    // builder chain
+    Button(select, .{1}).padding(.all(8)).children({
+        Text("one").end();
+    });
+
+    // style struct
+    Button(select, .{2}).style(&button_style).children({
+        Text("two").end();
+    });
+}
 ```
 
 we are taking a reference to the `button_style` variable, and passing it to the `.style()` function.
 
+### Overriding a style
+
+Calls chained on the element override its style. Put `.style()` first. Then a call that sets one part of a value, such as `.pl`, `.width`, `.zIndex`, `.radius` or `.duration`, keeps the rest of the style's:
+
 ```zig
-Button(clicked, .{12}).style(&button_style).children({ // ✅ Correct
-    Text("click").end();
-});
+const card = Vapor.Style{
+    .padding = .all(8),
+    .size = .hw(.px(120), .px(200)),
+    .visual = .{ .background = .white, .border = .thin(.black) },
+};
+
+fn render() void {
+    Box().style(&card)
+        .pl(32)            // 32 on the left, still 8 on the other sides
+        .width(.px(320))   // wider, still 120 high
+        .radius(.all(8))   // round corners, still a thin black border
+        .children({
+            Text("hello").end();
+        });
+}
 ```
 
 ### quick reference
 
 ```zig
-// leaf elements - use .end()
-Text("hello").end();
-Text(35).end();
-Icon(.search).end();
-Image(.{ .src = "photo.jpg" }).end();
-TextField(.string).bind(&text).end();
+var text: []const u8 = "";
 
-// containers - use .children({})
-Box().children({ ... });
-Center().children({ ... });
-Stack().children({ ... });
-List().children({ ... });
-Button(fn, args).children({ ... });
-Link(.{ .url = "/" }).children({ ... });
+fn select(_: usize) void {}
+
+fn render() void {
+    // leaf elements - use .end()
+    Text("hello").end();
+    Number(35).end();
+    Icon(.motherboard).end();
+    Image(.{ .src = "photo.jpg" }).end();
+    TextField(.string).bind(&text).end();
+
+    // containers - use .children({})
+    Box().children({});
+    Center().children({});
+    Stack().children({});
+    List().children({});
+    Button(select, .{3}).children({});
+    Link(.{ .url = "/" }).children({});
+}
 ```
 
 ```zig
@@ -258,24 +305,26 @@ pub fn render() void {
 
 ## .inlineStyle(fmt, .{})
 
-The `.inlineStyle()` function allows you to pass a string of CSS, and apply it to the element.
+The `.inlineStyle()` function allows you to pass a string of CSS, and apply it to the element. It has no effect in a [Mac app](/docs/vapor/concepts/mac-apps).
 
 ```zig
 var font_size: u32 = 24;
 var font_weight: u32 = 700;
-var theme: []const u8 = "--tint";
+var color: []const u8 = "--tint";
 // the format string is comptime, like std.fmt; the arguments can be runtime values
 const text_style = "font-size: {d}px; font-weight: {d}; color: rgb(var({s}));";
 
-Box().inlineStyle("display: flex; justify-content: center; align-items: center; border-radius: 8px; border: 1px solid rgb(var(--tint)); background: transparent;", .{})
-    .children({
-    Text("hello there!").end();
-});
+fn render() void {
+    Box().inlineStyle("display: flex; justify-content: center; align-items: center; border-radius: 8px; border: 1px solid rgb(var(--tint)); background: transparent;", .{})
+        .children({
+        Text("hello there!").end();
+    });
 
-Box().inlineStyle(text_style, .{font_size, font_weight, theme})
-    .children({
-    Text("hello there!").end();
-});
+    Box().inlineStyle(text_style, .{ font_size, font_weight, color })
+        .children({
+        Text("hello there!").end();
+    });
+}
 ```
 
 {#taking-it-even-further}
@@ -291,12 +340,12 @@ style="display: flex; justify-content: center; align-items: center; border-radiu
 While in Vapor we can do the following,
 
 ```zig
-Style{ .layout = .center, .visual = .{ .border = .round(.palette(.tint), .all(8)) } }
+const button_style = Vapor.Style{ .layout = .center, .visual = .{ .border = .round(.palette(.tint), .all(8)) } };
 ```
 
 or...
 
-```zig
+```text
 .layout(.center).border(.round(.palette(.tint), .all(8)))
 ```
 
@@ -305,11 +354,11 @@ or...
 ### Structs are insanely powerful!
 
 As you may have noticed, `Style` is a struct, and has fields, which means it also has methods.
-when we create a new Vapor project, we get the following default methods:
+These are some of the methods on it and on the values in it:
 
 - visual `.font(size: u8, weight: ?u16, color: ?Color)`
 
-- visual `.pill(color: Color)`
+- visual `.pill(color: Color)`, a thin border with round ends
 
 - visual `.bg(background: Color)`
 
@@ -329,9 +378,9 @@ when we create a new Vapor project, we get the following default methods:
 
 - width `.mobileDesktopPercent(mobile: f32, desktop: f32)`
 
-- background `.grid(size: u8, thickness: u8, color: Color)`
+- layer, for `.layer()` and `.layers()`, `.grid(size: u8, thickness: u8, color: Color)`
 
-- background `.gradient(gradient_type: GradientType, dir: GradientDirection, colors: []const Color)`
+- layer `.gradient(gradient_type: GradientType, dir: GradientDirection, colors: []const Color)`
 
 - border `.thin(color: Color)`
 
@@ -350,12 +399,14 @@ when we create a new Vapor project, we get the following default methods:
 below is a sample code block of various styling options.
 
 ```zig
-
 const Vapor = @import("vapor");
 const Box = Vapor.Box;
+const Button = Vapor.Button;
+const Text = Vapor.Text;
+const Style = Vapor.Style;
 
 pub fn init() void {
-    Page(.{ .src = @src() }, render, null);
+    Vapor.Page(.{ .src = @src() }, samples, null);
 }
 
 const common_style = Style{
@@ -378,14 +429,13 @@ pub const pill_button_base = Style{
     .child_gap = 8,
 };
 
-fn mergedStyle() Style {
-    return pill_button_base.merge(Style{
-        .visual = .{ .border = .thin(.hex("#e1e1e1")) },
-    });
-}
+// the same pill, with a light border
+const light_pill = pill_button_base.merge(.{
+    .visual = .pill(.hex("#e1e1e1")),
+});
 
 fn clicked() void {
-    Vapor.alert("you clicked me!");
+    Vapor.alert("you clicked me!", .{});
 }
 
 fn samples() void {
@@ -404,7 +454,7 @@ fn samples() void {
         Text("top right text").fontSize(14).end();
     });
 
-    // here we use the basestyle, now we can override the default style
+    // the same style, but the chained layout overrides the one in it
     Box().style(&common_style).layout(.top_left).children({
         Text("top left text").fontSize(14).end();
     });
@@ -413,8 +463,7 @@ fn samples() void {
         Text("click me").fontSize(18).end();
     });
 
-    // here we merge the pill style,
-    Button(clicked, .{}).style(&mergedStyle()).children({
+    Button(clicked, .{}).style(&light_pill).children({
         Text("click me").fontSize(18).end();
     });
 }
@@ -424,11 +473,48 @@ fn samples() void {
 
 #### extend
 
-The extend function allows you to extend a style with another style. It copies every field the other style sets onto the original, mutating it in place; it returns nothing.
+The extend function allows you to extend a style with another style. It copies the fields the other style sets onto the original, mutating it in place; it returns nothing.
 
 #### merge
 
 The merge function allows you to merge a style with another style. This creates an entirely new style, and returns the new style.
+
+Both work on whole fields. If the other style has a `.visual`, it replaces the first one's `.visual`, with its background, border and font. Repeat what you want to keep, or chain the change on the element.
+
+Neither copies `aspect_ratio`, `responsive`, `placement`, `anchor`, `target_visual` or `exit_animation`. Both take `show_scrollbar` from the other style unless it is `true` there, so set that one on the element.
+
+{#class-order}
+
+## Your own CSS classes
+
+`.class(name)` gives an element classes from your own stylesheet, and `.classFmt(fmt, args)` formats the name. Separate several with a space.
+
+```zig
+Box().class("card").children({
+    Text("as card says").end();
+});
+
+Box().class("card").padding(.all(8)).children({
+    Text("padding 8, whatever card says").end();
+});
+```
+
+With this in your stylesheet, the first box has a padding of 24px and the second of 8px:
+
+```css
+.card { display: grid; padding: 24px; }
+```
+
+What wins, from strongest to weakest:
+
+1. `.inlineStyle()`
+2. What the element sets itself, chained or in its `.style()`
+3. Your class
+4. Vapor's defaults: a box is a flex row, nothing has padding or margin, a button has no background or border, and a link no underline
+
+So a class can change a default, such as `display`, without `!important`. It cannot change what the element sets in Zig.
+
+Your classes have no effect in a [Mac app](/docs/vapor/concepts/mac-apps).
 
 {#hover-and-focus}
 
@@ -440,20 +526,26 @@ Hover styles are set with `.hover(Visual)`, or the shortcuts `.hoverScale()`, `.
 `.focusRing(color)` is short for `.focusVisible(.ring(color))`: a 2px solid outline, 2px out from the element.
 
 ```zig
-Button(save, .{})
-    .padding(.all(8))
-    .radius(.all(8))
-    .hoverBackground(.hex("#e1e1e1"))
-    .focusRing(.vapor_blue)
-    .children({
-        Text("save").end();
-    });
+var query: []const u8 = "";
 
-TextField(.string)
-    .bind(&query)
-    .border(.thin(.hex("#e1e1e1")))
-    .focusVisible(.{ .border = .{ .color = .vapor_blue } })
-    .end();
+fn save() void {}
+
+fn render() void {
+    Button(save, .{})
+        .padding(.all(8))
+        .radius(.all(8))
+        .hoverBackground(.hex("#e1e1e1"))
+        .focusRing(.vapor_blue)
+        .children({
+            Text("save").end();
+        });
+
+    TextField(.string)
+        .bind(&query)
+        .border(.thin(.hex("#e1e1e1")))
+        .focusVisible(.{ .border = .{ .color = .vapor_blue } })
+        .end();
+}
 ```
 
 In a `Style`, both live under `.interactive`:
@@ -474,17 +566,21 @@ For a ring of your own, `Visual` has `.outline`, `.outline_color`, `.outline_wid
 ## Screen sizes
 
 `.responsive(platform, ResponsiveStyle)` overrides styles on one screen size: `.mobile` is narrower than 768px, `.tablet` 768px and wider, `.desktop` 1024px and wider.
-Where they overlap, the wider size's rule wins. An override writes only what it sets: size, padding, margin, direction, gap, wrapping, scrolling and visual styles such as font size.
+Where they overlap, the wider size's rule wins. An override writes only what it sets: size, padding, margin, layout, direction, gap, wrapping, shrinking, scrolling, aspect ratio and visual styles such as font size.
 
 `.hideOn(platform)` and `.showOn(platform)` hide or show an element by screen size.
 
 ```zig
-Button(openMenu, .{}).showOn(.mobile).children({ ... }); // phones only
-Row().showOn(.tablet).children({ ... });                 // the full nav, tablet and wider
-Stack()
-    .width(.percent(50))
-    .responsive(.mobile, .{ .size = .w(.percent(100)) }) // full width on phones
-    .children({ ... });
+fn openMenu() void {}
+
+fn render() void {
+    Button(openMenu, .{}).showOn(.mobile).children({}); // phones only
+    Row().showOn(.tablet).children({});                 // the full nav, tablet and wider
+    Stack()
+        .width(.percent(50))
+        .responsive(.mobile, .{ .size = .w(.percent(100)) }) // full width on phones
+        .children({});
+}
 ```
 
 These are CSS, so they follow rotation and resizing, and a prerendered page is right on every screen before the app loads.
@@ -498,16 +594,21 @@ Prefer them to branching on `Vapor.isMobile()` or `.mobileDesktopPercent(...)`: 
 Call it once per attribute; both strings must last the render (literals, or frame allocations).
 
 ```zig
-Box()
-    .attribute("data-state", if (open) "open" else "closed")
-    .attribute("title", "Drag to reorder")
-    .children({ ... });
+var open: bool = false;
+var code: []const u8 = "";
 
-TextField(.string)
-    .bind(&code)
-    .attribute("inputmode", "numeric")
-    .attribute("autocomplete", "one-time-code")
-    .end();
+fn render() void {
+    Box()
+        .attribute("data-state", if (open) "open" else "closed")
+        .attribute("title", "Drag to reorder")
+        .children({});
+
+    TextField(.string)
+        .bind(&code)
+        .attribute("inputmode", "numeric")
+        .attribute("autocomplete", "one-time-code")
+        .end();
+}
 ```
 
 Roles and `aria-*` belong in `.a11y(...)`, which checks them. Event handlers (`on*`), `id`, `class`, `style`, `href` and `src` are refused, as they have their own calls.

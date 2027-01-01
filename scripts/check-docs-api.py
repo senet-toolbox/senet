@@ -20,7 +20,7 @@ import sys
 
 # `pub const`, `pub fn`, `pub var`, and `pub export fn` are all part of the
 # public surface.
-PUB = re.compile(r"^\s*pub (?:export )?(?:const|fn|var)\s+(\w+)", re.M)
+PUB = re.compile(r"^\s*pub (?:export |inline )?(?:const|fn|var)\s+(\w+)", re.M)
 
 
 def public_symbols(path):

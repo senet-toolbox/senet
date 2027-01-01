@@ -1,6 +1,8 @@
 # Vapor Framework — Complete Reference
 
-> **You are an expert assistant for the Vapor framework.** Vapor is a frontend UI framework written in Zig that compiles to WebAssembly and runs in the browser. There is no JavaScript runtime, no JSX, no templates. You write Zig, it compiles to WASM, it renders UI. Use this reference to answer any question about building with Vapor. Always provide working code examples using correct Vapor patterns.
+> **You are an expert assistant for the Vapor framework.** Vapor is a frontend UI framework written in Zig that compiles to WebAssembly and runs in the browser. You write no JavaScript, no JSX and no templates: you write Zig, it compiles to WASM, and the small JS runtime that ships with Vapor applies its changes to the page. Use this reference to answer any question about building with Vapor. Always provide working code examples using correct Vapor patterns, and only use calls that are in this reference.
+
+**About the samples:** they use the theme tokens a new app has (`.text`, `.background`, `.tint`). Any other `.palette(...)` token, and any icon but `.motherboard`, has to be added to the app first: see THEMES and ICONS AND FONTS. Names such as `Text`, `Box` and `Button` stand for `const Text = Vapor.Text;` and so on at the top of the file.
 
 ---
 
@@ -9,21 +11,30 @@
 These rules must be followed in ALL generated Vapor code. Violating any of them produces broken or incorrect output.
 
 ### Rule 1: State lives at module level
-All mutable state MUST be declared as module-level `var`. Never declare state inside `render()` or inside `.children({})` blocks. Variables inside render are re-created every frame.
+All mutable state MUST be declared as module-level `var`. Never declare state inside `render()` or inside `.children({})` blocks. Variables inside render start over on every render.
 
 ```zig
-// ✅ CORRECT — state outside render persists between frames
+const Task = struct { title: []const u8 };
+
+// ✅ CORRECT — state outside render persists between renders
 var counter: i32 = 0;
 var name: []const u8 = "";
-var tasks: Vapor.Array(Task) = undefined;
+var tasks: Vapor.Array(Task) = undefined; // filled in init(), see Rule 5
+
+fn increment() void { counter += 1; }
 
 fn render() void {
-    Text(counter).end();  // reads module-level state
+    Button(increment, .{}).children({ Text("+").end(); });
+    Text(counter).end(); // reads module-level state
 }
+```
 
-// ❌ WRONG — state inside render is re-created every frame
+```zig
+// ❌ WRONG — state inside render starts over on every render
 fn render() void {
-    var counter: i32 = 0;  // BUG: always 0!
+    var counter: i32 = 0;
+    counter += 1; // BUG: always shows 1
+    Text(counter).end();
 }
 ```
 
@@ -37,29 +48,37 @@ fn render() void {
 If data is stored in a `.persist` array, all strings/pointers inside must also be `.persist` allocated. Mismatched lifetimes = dangling pointers.
 
 ```zig
-// ✅ CORRECT — both array and string use .persist
-var todos = Vapor.array(Todo, .persist);
-const text = Vapor.arena(.persist).dupe(u8, input) catch return;
-todos.append(.{ .text = text }) catch return;
+const Todo = struct { text: []const u8 };
+var todos: Vapor.Array(Todo) = undefined;
 
-// ❌ WRONG — frame-allocated string stored in persist array
-const text = Vapor.arena(.frame).dupe(u8, input) catch return;  // freed after render!
-todos.append(.{ .text = text }) catch return;  // dangling pointer!
+pub fn init() void {
+    todos = Vapor.array(Todo, .persist);
+}
+
+fn addTodo(input: []const u8) void {
+    // ✅ CORRECT — both array and string use .persist
+    const text = Vapor.arena(.persist).dupe(u8, input) catch return;
+    todos.append(.{ .text = text }) catch return;
+
+    // ❌ WRONG — freed two renders later, while todos still points to it:
+    // const text = Vapor.arena(.frame).dupe(u8, input) catch return;
+}
 ```
 
 ### Rule 3: Copy strings from TextField
 TextField's `input_text` slice points to a reusable internal buffer. Always copy before storing.
 
 ```zig
-var input_text: []const u8 = "";
+var input_text: []const u8 = ""; // bound with TextField(.string).bind(&input_text)
+var saved: []const u8 = "";
 
 fn saveInput() void {
-    // ❌ WRONG — reference to reusable buffer
-    saved = input_text;
+    // ❌ WRONG — points into the field's reusable buffer:
+    // saved = input_text;
 
     // ✅ CORRECT — copy to persistent memory
     saved = Vapor.arena(.persist).dupe(u8, input_text) catch return;
-    input_text = "";
+    input_text = ""; // clears the field
 }
 ```
 
@@ -69,11 +88,11 @@ Inside `.children({})` blocks, every leaf element (Text, Image, TextField, Icon,
 ### Rule 5: Init order matters
 ```
 0. Vapor.init(.{})    — always first
-1. Animations         — Vapor.Animation.new() once, then .build() each animation
-2. Library inits      — ToastStruct.new(), TabsStruct.new(), etc.
-3. Data stores        — Vapor.array(...), allocations
-4. Components         — var x: T = .init(...)
-5. Page registration  — Vapor.Page(.{}, render, deinit)
+1. Themes and fonts   — Vapor.setGlobalStyleVariables(...), Vapor.setFonts(...)
+2. Animations         — .build() each one
+3. Library inits      — such as Opaque.new() of the opaque-ui package
+4. Data stores        — Vapor.array(...), allocations
+5. Page registration  — Vapor.Page(.{ .route = "/" }, render, deinit)
 ```
 
 ### Rule 6: Overlays render last
@@ -82,7 +101,7 @@ Sheets, Alerts, Toasts, Modals — any overlay component MUST be rendered at the
 ### Rule 7: Conditional rendering — use wrapper elements and `.id()`
 Vapor names each element from its type and its position among its siblings. Use a wrapper `Box()` around conditional elements to avoid sibling ID shifts in the virtual tree:
 
-```zig
+```zig in:learn_via_llm-ui
 // ✅ CORRECT — Box wrapper keeps tree stable
 Box().children({
     if (show_modal) {
@@ -93,7 +112,7 @@ Box().children({
 
 Give anything that can move an explicit `.id()` (rows of a list that can reorder, elements after a conditional sibling). Give each **branch that renders different content in one place** (a tab's panel, a wizard step) its own `.id()` on its root, so its content is built fresh instead of the old branch's elements being restyled into it. The id is also the DOM id, so it must be unique on the page.
 
-```zig
+```zig in:learn_via_llm-ui
 Stack().id(@tagName(tab)).children({   // a name per tab
     switch (tab) {
         .profile => ProfilePanel(),
@@ -105,7 +124,7 @@ Stack().id(@tagName(tab)).children({   // a name per tab
 ### Rule 8: The .children({}) block is real Zig
 Inside `.children({})`, you can use any Zig control flow: `if`, `for`, `switch`, `while`. This is not a template language.
 
-```zig
+```zig in:learn_via_llm-ui
 Stack().children({
     for (items) |item| {
         if (!item.visible) continue;
@@ -130,31 +149,104 @@ cd my-app && metal vapor run --open
 
 Visit `localhost:5173` to see your app running. Vapor needs **Zig 0.17.0**.
 
-An app provides two modules vapor imports: `config` (`IconTokens`, see ICONS) and `theme` (`ThemeTokens` and `Colors`, see THEMES). `metal vapor create` sets both up, plus the JS runtime (`bundle.min.js`) installed next to the wasm from the same vapor version.
+An app provides two modules vapor imports: `config` (`IconTokens`, see ICONS AND FONTS) and `theme` (`ThemeTokens` and `Colors`, see THEMES). `metal vapor create` sets both up, plus the JS runtime (`bundle.min.js`) installed next to the wasm from the same vapor version.
 
-**Builds:**
-- `zig build -Dgenerate=true` prerenders every static route to `release/<route>/index.html`; dynamic routes render on the client from `release/app.html` (point the host's fallback for paths with no file at it).
-- `addRelease` (from vapor's `build.zig`) builds the site to deploy into `release/`: it empties the folder first, runs `wasm-opt`/`brotli` when installed, and puts the wasm, JS runtime and CSS under `release/_vapor/` with content-hashed names, so the host can cache `/_vapor/*` forever (`public, max-age=31536000, immutable`) and serve `*.html` with `no-cache`. Without `.generate` the site is client-rendered from `index.html`.
+The framework comes right after `metal`: `metal vapor create my-app`, not `metal create vapor my-app`.
 
-```zig
-// build.zig
+| Command, in the app's folder | Does |
+|------------------------------|------|
+| `metal vapor run` | Serves the app and reloads the page after each change (`--open`, `--port 3000`, `--host 0.0.0.0` for a phone on the same network) |
+| `metal vapor gen page About` | Writes `src/routes/About.zig`; call its `init()` from `src/main.zig`. Also `component`, `card`, `button`, `fetch` |
+| `metal vapor build` | Builds once |
+| `metal vapor release` | Builds the site to deploy, in `release/` (see RELEASING) |
+| `metal vapor update` | Moves the app to vapor's newest version; `metal vapor update 4.6.0` to a certain one |
+| `metal doctor` | Checks the toolchain |
+| `metal upgrade` | Updates metal itself |
+
+**Quick rebuilds:** `metal vapor run` rebuilds only what a change touches, without LLVM. That needs one line in `build.zig`, which new apps have:
+
+```zig build in:learn_via_llm-build
+// build.zig, after exe is made
+@import("vapor").addDevOption(b, exe);
+```
+
+It adds the option `-Ddev`. Without metal: `zig build -Ddev -fincremental --watch`. It is for development only: the wasm is larger, and a release build ignores it.
+
+**Key facts:**
+- No special syntax — standard Zig programming
+- Pages can be prerendered as HTML (`-g`), which the wasm takes over once it has loaded
+- The UI logic runs in WebAssembly; the JS runtime only applies the changes to the DOM
+
+---
+
+## RELEASING
+
+`metal vapor release` makes the site to deploy in `release/`: the wasm built small, run through `wasm-opt` and `brotli` when they are installed, and the wasm, JS runtime and CSS under `release/_vapor/` with names that change with their contents. `metal vapor release -g` also writes every static route as HTML (`release/<route>/index.html`). Dynamic routes such as `/user/:id` always render on the client.
+
+| Host setting | Without `-g` | With `-g` |
+|--------------|--------------|-----------|
+| A path that has no file is answered with | `index.html` | `app.html` |
+| `Cache-Control` of `/_vapor/*` | `public, max-age=31536000, immutable` | the same |
+| `Cache-Control` of `*.html` | `no-cache` | the same |
+
+The command runs the `release` step of `build.zig`, which new apps have. In an app without it, `metal vapor release` only makes `zig-out/release/vapor.wasm`. Add the step like this:
+
+```zig build in:learn_via_llm-build
+// build.zig — @import("vapor") is vapor's build script here
 const vapor = @import("vapor");
 const release = b.step("release", "Build the site to deploy");
 release.dependOn(vapor.addRelease(b, vapor_dep, .{
     .wasm = release_exe, // your app built with .optimize = .small
     .generate = if (generate) b.addRunArtifact(generator_exe) else null, // prerender, optional
-    .copy = &.{"robots.txt"},
+    .copy = &.{"robots.txt"}, // files for the site's root
 }));
 ```
 
+- `release/` is emptied first: put files to keep in `.copy`, not in the folder.
+- `template.html` must load the runtime as `/bundle.min.js`, as a new app's does.
+- Zig 0.17 names the optimize modes `.debug`, `.small`, `.safe` and `.fast`.
 - Prerendered pages are visible before the wasm loads; once live, the runtime sets `data-vapor-ready` on `<html>` and fires `vapor:ready` on `window`. End-to-end tests should wait for it.
 - A playground frame (`<html data-vapor-boot="playground">`) runs a build its parent posts via `Vapor.Wasm.runPlaygroundWasm(url.ptr, url.len)` and renders that build's `/` page.
 
-**Key facts:**
-- Hello World is ~28kb in release mode (includes router, hooks, reactivity)
-- No special syntax — standard Zig programming
-- Server-side pre-rendered HTML for SEO, then client-side WASM hydration
-- All UI updates handled by WebAssembly, not JavaScript
+---
+
+## MAC APPS (EXPERIMENTAL)
+
+The same app also runs in a Mac window, drawn with AppKit views, without a browser. New apps are set up for it.
+
+| Command | Does |
+|---------|------|
+| `metal vapor run --mac` | Shows the app in a window and restarts it after each change |
+| `metal vapor build --mac` | Builds `zig-out/macos/<name>` |
+| `metal vapor release --mac` | Makes the `.app`, signs it, has Apple approve it and zips it, in `zig-out/macos/`. `--no-sign` makes one for this Mac only |
+
+Without metal: `zig build macos` and `zig build run-macos`. They come from `addMacApp` in `build.zig`:
+
+```zig build in:learn_via_llm-build
+_ = @import("vapor").addMacApp(b, .{
+    .name = "my_app",
+    .title = "My App",
+    .root_source_file = b.path("src/main.zig"),
+    .config = b.path("src/config.zig"),
+    .theme = b.path("src/Theme.zig"),
+    .optimize = optimize,
+    // What the window cannot get from a server or template.html:
+    .files = &.{ "assets/fonts", "assets/logo.svg" }, // for setFonts and Graphic
+    .base_url = "https://example.com", // where Vapor.fetch("/api/users", ...) goes
+    // Packages the app imports besides vapor, theme and config:
+    .imports = &.{.{ .name = "vaporize", .from = .{ .package = "vaporize" } }},
+    // Needed for release --mac:
+    .bundle = .{
+        .id = "com.example.my-app", // never change it: settings are kept under it
+        .version = "1.2.0",
+        .icon = b.path("macos/icon.png"), // square PNG, 1024 pixels or more
+    },
+});
+```
+
+**Do not use these in an app that must run in a Mac window**, they do nothing there: `Image`, `Html`, `Table`, `Video`, `Iframe`, canvas; `.inlineStyle(...)` and CSS rules for a `.class(...)`; `.blur`, text shadows and 3D rotation; cookies, `addGlobalListener`, `Element.listen`, `.createDraggable`, `evt.formData` and your own JS `extern fn`s. Use `Graphic` for pictures in SVG, the typed style calls, and `.bind` for forms.
+
+Signing needs a "Developer ID Application" certificate and a notary login, once: `xcrun notarytool store-credentials metal --team-id TEAM123456 --apple-id you@example.com`.
 
 ---
 
@@ -189,11 +281,13 @@ fn add(a: i32, b: i32) i32 {
 `[]const u8` means "string". It's a slice of bytes (pointer + length).
 
 ```zig
+// A string is a slice, so a variable can hold any text
 var greeting: []const u8 = "hello";
 const url: []const u8 = "/home";
 
-// Zig often infers types:
-var greeting = "hello";
+// Zig infers the type of a const. Give a `var` string its type: without it,
+// the variable only takes strings of the same length.
+const title = "my app";
 
 // Indexing and slicing:
 const hello_world: []const u8 = "hello world";
@@ -203,7 +297,7 @@ const first_three = hello_world[0..3];    // "hel"
 
 ### If / Else
 
-```zig
+```zig in:learn_via_llm-ui
 if (count > 10) {
     // do something
 } else if (count > 5) {
@@ -221,7 +315,7 @@ const flag = if (is_active) "America" else "Denmark";
 
 ### Loops
 
-```zig
+```zig in:learn_via_llm-ui
 // Value only
 for (items) |item| {
     Text(item.name).end();
@@ -239,8 +333,8 @@ for (items, 0..) |item, i| {
     });
 }
 
-// ❌ WRONG — can't capture index without 0..
-for (items) |_, i| { }  // WON'T COMPILE
+// ❌ WRONG — can't capture index without 0.. — won't compile:
+// for (items) |item, i| {}
 
 // While loop
 var n: usize = 0;
@@ -257,7 +351,7 @@ const User = struct {
     age: u32,
 };
 
-var user = User{ .name = "alice", .age = 30 };
+const user = User{ .name = "alice", .age = 30 };
 const username = user.name;
 ```
 
@@ -266,8 +360,10 @@ const username = user.name;
 This pattern is used everywhere in Vapor:
 
 ```zig
-// Zig:
-.{ .count = 12, .name = "test" }
+const Options = struct { count: u32, name: []const u8 };
+
+// Zig takes the type from where the value goes:
+const options: Options = .{ .count = 12, .name = "test" };
 
 // JavaScript equivalent:
 // { count: 12, name: "test" }
@@ -275,12 +371,13 @@ This pattern is used everywhere in Vapor:
 
 ### Printing / Debugging
 
-```zig
-std.log.info("hello", .{});                      // info level
-std.log.debug("count is: {d}", .{count});        // {d} = digit/number
-std.log.debug("name is: {s}", .{name});          // {s} = string
-std.log.err("error: {any}", .{err});             // {any} = any type
-Vapor.print(.info, "count is: {d}", .{count});   // Vapor's helper: level first (.err/.warn/.info/.debug)
+```zig in:learn_via_llm-ui
+std.log.info("hello", .{});                         // info level
+std.log.debug("count is: {d}", .{count});           // {d} = digit/number
+std.log.debug("name is: {s}", .{name});             // {s} = string
+std.log.err("failed: {t}", .{error.OutOfMemory});   // {t} = name of an error or enum tag
+std.log.info("items: {any}", .{items});             // {any} = any type
+Vapor.print(.info, "count is: {d}", .{count});      // Vapor's helper: level first (.err/.warn/.info/.debug)
 ```
 
 Route `std.log` to the browser console by making `Vapor.lib.log` the app's log function (in `main.zig`); anything else Zig writes to stdout/stderr, a panic's message included, also reaches the console:
@@ -304,7 +401,7 @@ These exist but you won't need them to build UIs:
 |--------------------------|----------------------------------|
 | `let x = 0`             | `var x: i32 = 0`                |
 | `const x = 0`           | `const x: i32 = 0`              |
-| `"hello"`               | `"hello"` (type `[]const u8`)   |
+| `"hello"`               | `"hello"` (fits a `[]const u8`) |
 | `function fn() {}`      | `fn name() void {}`             |
 | `console.log(x)`        | `std.log.info("{d}", .{x})`     |
 | `for (const x of arr)`  | `for (arr) \|x\|`               |
@@ -320,23 +417,31 @@ These exist but you won't need them to build UIs:
 ## APPLICATION ENTRY POINT
 
 ```zig
+// src/main.zig
 const std = @import("std");
 const Vapor = @import("vapor");
+const Theme = @import("theme");
 const Text = Vapor.Text;
 const Button = Vapor.Button;
 
 // This is called once when the WASM file loads
-export fn init() void {
+pub export fn init() void {
     Vapor.init(.{});
+
+    // A new app does not do this. Without it every .palette(...) colour is missing.
+    Vapor.setGlobalStyleVariables(.{ .themes = &.{
+        .{ .name = "light", .theme = Theme.Light, .default = true },
+        .{ .name = "dark", .theme = Theme.Dark },
+    } });
 
     // Register routes
     Vapor.Page(.{ .route = "/" }, Home, null);
     Vapor.Page(.{ .route = "/about" }, About, aboutDeinit);
     Vapor.Page(.{ .route = "/user/:id" }, UserPage, null);  // dynamic route
-
-    // Or use @src() for file-based routing
-    // Vapor.Page(.{ .src = @src() }, render, null);
 }
+
+// std.log in the browser console
+pub const std_options = std.Options{ .logFn = Vapor.lib.log };
 
 var counter: u32 = 0;
 fn increment() void { counter += 1; }
@@ -356,40 +461,38 @@ fn aboutDeinit() void {
     // Called when navigating away from /about
     std.log.debug("Leaving about page", .{});
 }
+
+fn UserPage() void {
+    Text(Vapor.routeParam("id") orelse "nobody").end(); // "42" on /user/42
+}
 ```
 
-- `export fn init()` — called once when WASM loads; `export` gives the JS bridge access
+- `pub export fn init()` — called once when WASM loads; `export` gives the JS runtime access, `pub` the static generator and tests
 - `Vapor.init(.{})` — initializes the framework; call it first
-- `Vapor.Animation.new()` — call once after `Vapor.init` if the app uses animations (before any `.build()`)
+- In a new app each page is a file with its own `pub fn init()` that calls `Vapor.Page`, and `main.zig` calls it: `@import("routes/Page.zig").init();`
 - `Vapor.reportErrors(.{ .url = "/errors/report", .release = "1.4.2", .environment = "production" })` — optional, after `Vapor.init`: when the app panics or traps, the JS runtime POSTs a JSON crash report (error, stack, element, route, last 20 events) to `url`, in the shape [reverb-errors](https://github.com/senet-toolbox/reverb-errors) records. Off until called; at most 10 reports per page.
-- `Vapor.Page(config, renderFn, deinitFn)` — registers a route
+- `Vapor.Page(config, renderFn, deinitFn)` — registers a route. Of two pages with the same route, the last one registered shows
 - `pub` marks functions callable from other Zig files; `export` makes them callable from JS
-- You can create other `export` functions to interact with JS, or `extern` functions for JS→Zig calls
+- To work with your own JS: `export fn` is a Zig function JS calls, `extern fn` is a JS function Zig calls
 
 ---
 
 ## THE RENDER LOOP & STATE
 
-The function passed to `Page(...)` is called every time Vapor needs to update the UI. Think of it as "render() gets called fresh each time we need to update."
-
-```zig
-// Conceptual model (NOT how it actually works — Vapor only calls render on state changes)
-fn renderCycle() void {
-    while (true) {
-        render();
-    }
-}
-```
+The function passed to `Page(...)` is called every time Vapor updates the UI: after an event, a timeout or a response, not continuously. Think of it as "render() gets called fresh each time we need to update."
 
 This is why variables inside render reset:
 
 ```zig
-// ❌ WRONG — resets every render
+// ❌ WRONG — starts over on every render
 fn render() void {
-    var count: usize = 0;  // Always 0!
-    Text(count).end();
+    var count: usize = 0;
+    count += 1;
+    Text(count).end();  // Always 1!
 }
+```
 
+```zig
 // ✅ CORRECT — persists between renders
 var count: usize = 0;
 
@@ -400,21 +503,28 @@ fn render() void {
 
 ### Convention: init() + render()
 
-```zig
+```zig file:routes/Page.zig
+// src/routes/Page.zig
+const Vapor = @import("vapor");
+const Box = Vapor.Box;
+const Text = Vapor.Text;
+
 var text: []const u8 = "";
 
 pub fn init() void {
     text = "Welcome to Vapor!";           // Initialize data (runs once)
-    Vapor.Page(.{ .route = "/home" }, render, null);
+    Vapor.Page(.{ .route = "/" }, render, null);
 }
 
 fn render() void {
     // Declare UI (runs on every update)
-    Vapor.Box().children({
-        Vapor.Text(text).end();
+    Box().children({
+        Text(text).end();
     });
 }
 ```
+
+`src/main.zig` calls it once: `@import("routes/Page.zig").init();`
 
 Vapor separates data from UI. Everything inside `render()` is UI that runs on updates. Everything outside `render()` persists. Functions outside render (event handlers) can be called multiple times, but module-level variables maintain their values.
 
@@ -427,16 +537,16 @@ Vapor separates data from UI. Everything inside `render()` is UI that runs on up
 
 ### Text & TextFmt
 
-```zig
+```zig in:learn_via_llm-ui
 // Basic text
 Text("Hello World").end();
 Text(counter).end();                           // Numbers auto-convert
-Text(enum_value).end();                        // Enums auto-convert
-Text(text_variable).end();                     // String variables
+Text(status).end();                            // Enums show their tag's name
+Text(name).end();                              // String variables
 
 // Styled text
 Text("Styled")
-    .font(18, 700, .palette(.text_color))      // size, weight, color
+    .font(18, 700, .palette(.text))      // size, weight, color
     .fontFamily("Montserrat")
     .fontStyle(.italic)
     .textDecoration(.underline)
@@ -446,7 +556,7 @@ Text("Styled")
 // Formatted text with values
 TextFmt("Count: {d}", .{counter}).end();
 TextFmt("Hello {s}!", .{name}).end();
-TextFmt("Page {d} of {d}", .{current, total}).end();
+TextFmt("Page {d} of {d}", .{ current, total }).end();
 TextFmt("{d} item{s}", .{ count, if (count == 1) "" else "s" }).end();
 ```
 
@@ -472,25 +582,27 @@ Box()
     .spacing(16)
     .padding(.all(20))
     .background(.palette(.background))
-    .border(.round(.palette(.border_color), .all(8)))
+    .border(.round(.hex("#d4d4d8"), .all(8)))
     .shadow(.card(.hex("#00000011")))
     .children({
         Text("Child 1").end();
         Text("Child 2").end();
     });
 
-// With style struct
+// With style struct. In a Style, the shadow field is new_shadow (see STYLING)
 const card_style = Vapor.Style{
     .layout = .center,
     .padding = .all(16),
     .visual = .{
         .background = .white,
         .border = .round(.hex("#e2e8f0"), .all(12)),
-        .shadow = .card(.hex("#00000011")),
+        .new_shadow = .card(.hex("#00000011")),
     },
 };
 
-Box().style(&card_style).children({ /* ... */ });
+Box().style(&card_style).children({
+    Text("In a card").end();
+});
 ```
 
 ### Stack (Vertical Container — COLUMN direction)
@@ -507,7 +619,7 @@ Stack().spacing(8).width(.percent(100)).children({
 
 // Page layout
 Stack().width(.percent(100)).height(.percent(100)).spacing(24).padding(.all(24)).children({
-    Text("Page Title").font(28, 700, .palette(.text_color)).end();
+    Text("Page Title").font(28, 700, .palette(.text)).end();
     // content...
 });
 ```
@@ -532,40 +644,41 @@ Center().width(.percent(100)).height(.percent(100)).background(.hex("#f0f0f0")).
 ```zig
 // Button ALWAYS takes two arguments: the handler and a tuple of its args.
 // No args → pass an empty tuple .{}
+var counter: u32 = 0;
 fn handleClick() void { counter += 1; }
 
-Button(handleClick, .{}).children({
-    Text("Click Me").end();
-});
-
-// Button with context — passes data to handler
-fn deleteItem(index: usize) void {
-    _ = todos.orderedRemove(index);
+// With args — they are passed to the handler
+var names: Vapor.Array([]const u8) = undefined; // filled in init()
+fn deleteName(index: usize) void {
+    _ = names.orderedRemove(index);
+}
+fn rename(index: usize, new_name: []const u8) void {
+    names.items[index] = new_name;
 }
 
-Button(deleteItem, .{i}).children({
-    Text("Delete").end();
-});
-
-// Multiple context args
-fn handleAction(id: u32, name: []const u8) void {
-    // ...
-}
-Button(handleAction, .{ item.id, item.name }).children({
-    Text("Action").end();
-});
-
-// Styled button
-Button(submit, .{})
-    .padding(.xy(24, 12))
-    .background(.palette(.tint))
-    .border(.round(.transparent, .all(8)))
-    .pointer()
-    .hoverScale()
-    .focusRing(.palette(.tint))   // ring while focused from the keyboard
-    .children({
-        Text("Submit").font(16, 600, .white).end();
+fn render() void {
+    Button(handleClick, .{}).children({
+        Text("Click Me").end();
     });
+
+    for (names.items, 0..) |name, i| {
+        Text(name).end();
+        Button(rename, .{ i, "Zoe" }).children({ Text("Rename").end(); });
+        Button(deleteName, .{i}).children({ Text("Delete").end(); });
+    }
+
+    // Styled button. A button has no background or border until you give it one.
+    Button(handleClick, .{})
+        .padding(.xy(24, 12))
+        .background(.palette(.tint))
+        .border(.round(.transparent, .all(8)))
+        .pointer()
+        .hoverScale()
+        .focusRing(.palette(.tint))   // ring while focused from the keyboard
+        .children({
+            Text("Submit").font(16, 600, .palette(.background)).end();
+        });
+}
 
 // CRITICAL: the handler gets exactly the args in the tuple — no event
 // Button(fn, .{})      → fn() void
@@ -577,73 +690,63 @@ Button(submit, .{})
 
 ### TextField
 
+| Input type               | Shows             | `.bind` a pointer to |
+|--------------------------|-------------------|----------------------|
+| `TextField(.string)`     | Regular text      | `[]const u8`         |
+| `TextField(.int)`        | Integer           | an integer           |
+| `TextField(.float)`      | Decimal number    | a float              |
+| `TextField(.password)`   | Password (hidden) | `[]const u8`         |
+| `TextField(.email)`      | Email             | `[]const u8`         |
+| `TextField(.telephone)`  | Phone number      | `[]const u8`         |
+| `TextField(.date)`       | Date              | `[]const u8`         |
+
 ```zig
 var input_text: []const u8 = "";
+var code: []const u8 = "";
+var age: i32 = 0;
 
-// Basic text field
-TextField(.string)
-    .bind(&input_text)
-    .placeholder("Enter text...")
-    .width(.percent(100))
-    .padding(.all(12))
-    .border(.round(.palette(.border_color), .all(8)))
-    .end();
-
-// Input types (Vapor.Types.InputTypes)
-TextField(.string)     // Regular text      — bind a []const u8
-TextField(.int)        // Integer           — bind an integer
-TextField(.float)      // Decimal number    — bind a float
-TextField(.password)   // Password (hidden) — bind a []const u8
-TextField(.email)      // Email             — bind a []const u8
-TextField(.telephone)  // Phone number
-TextField(.date)       // Date
-
-// Any other HTML attribute: inputmode, autocomplete, enterkeyhint, ...
-TextField(.string)
-    .bind(&code)
-    .attribute("inputmode", "numeric")
-    .attribute("autocomplete", "one-time-code")
-    .focusRing(.palette(.tint))          // a text field shows it however it gets focus
-    .end();
-
-// With change handler — onChange(fn, args); the event comes last
+// onChange(fn, args) — the event comes last
 fn handleChange(evt: *Vapor.Event) void {
-    const new_text = evt.text();
-    std.log.debug("Changed: {s}", .{new_text});
+    std.log.debug("Changed: {s}", .{evt.text()});
 }
-
-TextField(.string)
-    .bind(&input_text)
-    .onChange(handleChange, .{})
-    .end();
 
 // Submit on Enter
 fn handleKeyDown(evt: *Vapor.Event) void {
     if (std.mem.eql(u8, evt.key(), "Enter")) {
         evt.preventDefault();
-        submitForm();
+        std.log.info("Submitted: {s}", .{input_text});
     }
 }
 
-TextField(.string)
-    .bind(&input_text)
-    .onEvent(.keydown, handleKeyDown, .{})
-    .placeholder("Press Enter to submit")
-    .end();
-
-// With context (e.g., form ID) — args are a tuple, the event is appended
+// With args (e.g., form ID) — they are a tuple, the event is appended
 fn handleKeyCtx(form_id: u32, evt: *Vapor.Event) void {
-    if (std.mem.eql(u8, evt.key(), "Enter")) {
-        evt.preventDefault();
-        submitById(form_id);
-    }
+    if (std.mem.eql(u8, evt.key(), "Enter")) std.log.info("Form {d}", .{form_id});
 }
 
-TextField(.string)
-    .bind(&input_text)
-    .onEvent(.keydown, handleKeyCtx, .{@as(u32, 1)})
-    .end();
+fn render() void {
+    TextField(.string)
+        .bind(&input_text)
+        .placeholder("Enter text...")
+        .width(.percent(100))
+        .padding(.all(12))
+        .border(.round(.hex("#d4d4d8"), .all(8)))
+        .onChange(handleChange, .{})
+        .onEvent(.keydown, handleKeyDown, .{})
+        .end();
+
+    TextField(.int).bind(&age).onEvent(.keydown, handleKeyCtx, .{@as(u32, 1)}).end();
+
+    // Any other HTML attribute: inputmode, autocomplete, enterkeyhint, ...
+    TextField(.string)
+        .bind(&code)
+        .attribute("inputmode", "numeric")
+        .attribute("autocomplete", "one-time-code")
+        .focusRing(.palette(.tint)) // a text field shows it however it gets focus
+        .end();
+}
 ```
+
+> ⚠️ **`TextField` and `TextArea` have fewer calls than other elements.** They do NOT have `.hover`, `.transition`, `.transform`, `.scale`, `.opacity`, `.hidden`, `.minWidth`, `.maxWidth`, `.minHeight`, `.maxHeight`, `.responsive`, `.hideOn`, `.showOn`, `.borderStyle`, `.classFmt`, `.morph`, `.cycle`, `.onUpdate`, `.onDestroy` and `.onResize`: those do not compile. Put the field in a `Box` that has them and give the field `.width(.percent(100))`. They do have `.hoverBackground`, `.hoverText`, `.hoverScale`, `.duration`, `.focusVisible`, `.focusRing`, `.style`, `.class` and `.attribute`. Only they have `.bind`, `.placeholder`, `.required(true)`, `.caret` and `.resize`.
 
 ### TextArea
 
@@ -655,7 +758,7 @@ TextArea()
     .width(.percent(100))
     .height(.px(200))
     .padding(.all(12))
-    .border(.round(.palette(.border_color), .all(8)))
+    .border(.round(.hex("#d4d4d8"), .all(8)))
     .resize(.none)
     .fontFamily("monospace")
     .end();
@@ -683,7 +786,7 @@ RedirectLink(.{ .url = "/about" }).children({
 
 // Icon-only link: give it an accessible name
 Link(.{ .url = "/", .aria_label = "Home" }).children({
-    Icon(.home).end();
+    Icon(.motherboard).end();
 });
 ```
 
@@ -695,32 +798,32 @@ A `Link` to another page opens it at the top, like a page load; a link to a `#ha
 Image(.{ .src = "/images/logo.png", .alt = "Company logo" })
     .width(.px(200))
     .border(.round(.transparent, .all(8)))
-    .aspectRatio(.landscape)      // .square (1/1), .portrait (3/4), .landscape (16/9)
+    .aspectRatio(.landscape)      // .square (1/1), .portrait (3/4), .landscape (16/9); see SIZING
     .end();
 ```
 
 ### Icon
 
 ```zig
-Icon(.search).end();
+Icon(.motherboard).end(); // the only icon a new app has
+Icon(.search).end();      // the others are yours to add: see ICONS AND FONTS
 Icon(.plus).font(24, 300, .palette(.tint)).end();
-Icon(.chevron_right).font(16, 700, .white).end();
-Icon(.home).font(20, 400, .palette(.text_color)).end();
+Icon(.home).font(20, 400, .palette(.text)).end();
 ```
 
-Icons are type-safe, compile-time checked. Only used icons are bundled.
+Icon names are checked at compile time. An icon is a letter of an icon font, so size and colour it like text.
 
 ### Label & Code
 
 ```zig
 Label("Email Address").end();
-Label("Password").font(14, 500, .palette(.text_color)).end();
+Label("Password").font(14, 500, .palette(.text)).end();
 
 Code("const x = 42;").end();
 Code("npm install vapor")
     .padding(.xy(8, 4))
-    .background(.palette(.surface))
-    .border(.round(.palette(.border_color), .all(4)))
+    .background(.hex("#f4f4f5"))
+    .border(.round(.hex("#d4d4d8"), .all(4)))
     .fontSize(14)
     .end();
 ```
@@ -739,7 +842,7 @@ Html(
 
 ### List & ListItem
 
-```zig
+```zig in:learn_via_llm-ui
 List().direction(.column).spacing(8).children({
     for (items) |item| {
         ListItem().children({
@@ -753,21 +856,22 @@ List().direction(.column).spacing(8).children({
 
 ```zig
 Spacer(32).end();  // 32px tall, fills the width
-Divider(1).background(.palette(.border_color)).end();  // 1px-wide bar filling the height; no colour until you give one
+Divider(1).background(.hex("#d4d4d8")).end();  // 1px-wide bar filling the height; no colour until you give one
 ```
 
 ### Svg & Graphic
 
-```zig
+```zig in:learn_via_llm-ui
 // Inline SVG (small elements)
 Svg(.{ .svg = svg_string }).end();
 Svg(.{ .svg = svg_string, .override = true }).size(.squarePx(42)).end();
 
 // Lazy-loaded SVG (large files)
 Graphic(.{ .src = "/assets/logo.svg" })
-    .fill(.palette(.text_color))
+    .fill(.palette(.text))
     .size(.squarePx(24))
     .end();
+// In debug builds an Svg over 2 KB is not shown without .override = true
 ```
 
 ### Form
@@ -775,21 +879,36 @@ Graphic(.{ .src = "/assets/logo.svg" })
 ```zig
 var email: []const u8 = "";
 var password: []const u8 = "";
+var signed_in = false;
 
 // Form(fn, args) calls fn(args..., *Vapor.Event) on submit
 fn onSubmit(evt: *Vapor.Event) void {
     evt.preventDefault();
-    // email and password are already bound; or read the fields by name:
-    // const Login = struct { email: []const u8 = "", password: []const u8 = "" };
-    // var empty: Login = .{};
-    // if (evt.formData(&empty)) |data| { ... }   // matches .fieldName(...)
+    signed_in = email.len > 0 and password.len > 0; // email and password are bound
+    Vapor.cycle(); // REQUIRED: a Form's handler does not rerender the page by itself
 }
 
-Form(onSubmit, .{}).children({
-    TextField(.email).bind(&email).fieldName("email").placeholder("Email").width(.percent(100)).end();
-    TextField(.password).bind(&password).fieldName("password").placeholder("Password").width(.percent(100)).end();
-    SubmitButton().children({ Text("Submit").end(); });   // <button type="submit">
-});
+fn render() void {
+    Form(onSubmit, .{}).children({
+        TextField(.email).bind(&email).fieldName("email").placeholder("Email").width(.percent(100)).end();
+        TextField(.password).bind(&password).fieldName("password").placeholder("Password").width(.percent(100)).end();
+        SubmitButton().children({ Text("Submit").end(); });   // <button type="submit">
+    });
+    if (signed_in) Text("Welcome").end();
+}
+```
+
+Without `.bind`, read the fields from the event. `evt.formData` fills the struct's fields **in order**, so declare them in the order the form has them, and give every field a `.fieldName`:
+
+```zig
+const Login = struct { email: []const u8 = "", password: []const u8 = "" };
+
+fn onLogin(evt: *Vapor.Event) void {
+    evt.preventDefault();
+    const empty: Login = .{};
+    const login = evt.formData(&empty) orelse return;
+    std.log.info("{s}", .{login.email});
+}
 ```
 
 ### Video
@@ -826,7 +945,7 @@ An anchored element with no room on its side (a dropdown near the bottom of the 
 
 ### Null (Ghost Placeholder)
 
-```zig
+```zig in:learn_via_llm-ui
 // Null() renders nothing but holds a position among its siblings, so a
 // conditional element does not shift the keys of what follows. It returns
 // void — no .end().
@@ -835,7 +954,7 @@ Text("After the menu").end();   // keeps its identity whether or not the menu is
 
 // Often simpler — a wrapper Box:
 Box().children({
-    if (condition) {
+    if (is_active) {
         Text("Visible").end();
     }
 });
@@ -845,31 +964,71 @@ Box().children({
 
 `Collapse(open)` is a box that slides open to its content's height, whatever it is, and shut to nothing, over 150ms, without moving its content. Shut, its content leaves the tab order and is hidden from screen readers. Style it like a `Box`; the builder calls style the content, so its padding folds away too.
 
-```zig
-Vapor.Collapse(item.is_open)
-    .padding(.all(12))
-    .children({
-        Text(item.answer).end();
-    });
+```zig in:learn_via_llm-ui
+for (items) |item| {
+    Vapor.Collapse(item.is_open)
+        .padding(.all(12))
+        .children({
+            Text(item.answer).end();
+        });
+}
 ```
 
 ### Section
 
+`Section()` is a `<section>` laid out like a `Stack`: a column unless you give it a direction.
+
 ```zig
-Section().children({
-    Text("This section has intersection observer support").end();
+Section().padding(.all(24)).spacing(16).children({
+    Heading(2, "About us").end();
+    Text("We make things.").end();
 });
 ```
 
+### Table
+
+```zig in:learn_via_llm-ui
+const Table = Vapor.Table;
+const TableHead = Vapor.TableHead;
+const TableHeader = Vapor.TableHeader;
+const TableBody = Vapor.TableBody;
+const TableRow = Vapor.TableRow;
+const TableCell = Vapor.TableCell;
+
+Table().width(.percent(100)).children({
+    TableHead().children({                                       // <thead>
+        TableRow().children({                                    // <tr>
+            TableHeader().children({ Text("Name").end(); });     // <th>
+            TableHeader().children({ Text("Title").end(); });
+        });
+    });
+    TableBody().children({                                       // <tbody>
+        for (items) |item| {
+            TableRow().id(item.id).children({                    // an .id: rows can move
+                TableCell().padding(.all(8)).children({ Text(item.name).end(); });   // <td>
+                TableCell().padding(.all(8)).children({ Text(item.title).end(); });
+            });
+        }
+    });
+});
+```
+
+### Other Elements
+
+- `Vapor.Iframe("/page.html").end()` — an `<iframe>`
+- `Vapor.FieldSet().children({})` — a `<fieldset>` around form controls
+- `Vapor.Number(value).end()` — a number as text
+- `Vapor.Layer(.modal).children({})` — a container that moves into the element with id `layer-modal`, if the page has one, and renders in place if not. Also `.tooltip`, `.popover` and `.toast`
+
 ### Children vs Items
 
-```zig
+```zig in:learn_via_llm-ui
 // .children({}) — scoped block
 // - .end() IS required on leaf elements
 // - You CAN run arbitrary Zig code inside
 Box().children({
     var label: []const u8 = "Dynamic";
-    if (some_condition) {
+    if (is_active) {
         label = "Changed";
     }
     Text(label).end();
@@ -892,7 +1051,7 @@ Box().items(.{
 | `.end()`         | Required on ALL leaf elements                  |
 | `.children({})` | Container with child block (Zig code allowed)  |
 | `.items(.{})`    | Container with inline tuple (simpler)          |
-| `.style(&s)`     | Apply style struct, then `.children()`/`.end()`|
+| `.style(&s)`     | Not a terminator: starts from a shared style; `.children()`/`.end()` still follows |
 
 ---
 
@@ -902,7 +1061,7 @@ Box().items(.{
 
 Most common. A Zig file with a `render()` function. Variables at file scope are shared across all uses.
 
-```zig
+```zig file:components/Counter.zig
 // components/Counter.zig
 const std = @import("std");
 const Vapor = @import("vapor");
@@ -921,7 +1080,7 @@ pub fn render() void {
         Button(decrement, .{}).children({
             Text("-").fontSize(18).end();
         });
-        Text(count).font(24, 700, .palette(.text_color)).end();
+        Text(count).font(24, 700, .palette(.text)).end();
         Button(increment, .{}).children({
             Text("+").fontSize(18).end();
         });
@@ -943,8 +1102,8 @@ fn render() void {
 
 Uses `@This()`. Each instance has its own state. Methods take a pointer to self.
 
-```zig
-// components/Counter.zig
+```zig file:components/OwnCounter.zig
+// components/OwnCounter.zig
 const std = @import("std");
 const Vapor = @import("vapor");
 const Box = Vapor.Box;
@@ -968,7 +1127,7 @@ pub fn render(self: *Counter) void {
         Button(decrement, .{self}).children({
             Text("-").fontSize(18).end();
         });
-        Text(self.count).font(24, 700, .palette(.text_color)).end();
+        Text(self.count).font(24, 700, .palette(.text)).end();
         Button(increment, .{self}).children({
             Text("+").fontSize(18).end();
         });
@@ -978,7 +1137,7 @@ pub fn render(self: *Counter) void {
 
 Usage:
 ```zig
-const Counter = @import("components/Counter.zig");
+const Counter = @import("components/OwnCounter.zig");
 
 var counter_a: Counter = .{};
 var counter_b: Counter = .{};
@@ -993,8 +1152,8 @@ fn render() void {
 
 Uses Zig's `comptime` to generate components with different types at compile time.
 
-```zig
-// components/Counter.zig
+```zig file:components/TypedCounter.zig
+// components/TypedCounter.zig
 const Vapor = @import("vapor");
 const Box = Vapor.Box;
 const Text = Vapor.Text;
@@ -1012,7 +1171,7 @@ pub fn Counter(comptime T: type, initial_value: T) type {
                 Button(decrement, .{}).children({
                     Text("-").fontSize(18).end();
                 });
-                Text(count).font(24, 700, .palette(.text_color)).end();
+                Text(count).font(24, 700, .palette(.text)).end();
                 Button(increment, .{}).children({
                     Text("+").fontSize(18).end();
                 });
@@ -1024,7 +1183,7 @@ pub fn Counter(comptime T: type, initial_value: T) type {
 
 Usage:
 ```zig
-const Counter = @import("components/Counter.zig").Counter;
+const Counter = @import("components/TypedCounter.zig").Counter;
 
 const i32_counter = Counter(i32, -1);   // Starts at -1
 const u64_counter = Counter(u64, 100);  // Starts at 100
@@ -1047,11 +1206,17 @@ pub fn Counter(comptime T: type, initial: T, multiplier: T) type {
         pub fn render() void {
             Box().layout(.center).spacing(16).children({
                 Button(multiNeg, .{multiplier}).children({ Text("-").end(); });
-                Text(count).font(24, 700, .palette(.text_color)).end();
+                Text(count).font(24, 700, .palette(.text)).end();
                 Button(multiPos, .{multiplier}).children({ Text("+").end(); });
             });
         }
     };
+}
+
+const doubling = Counter(i32, 1, 2);
+
+fn render() void {
+    doubling.render();
 }
 ```
 
@@ -1089,12 +1254,14 @@ Box()
     .background(.hex("#f5f5f5"))
     .border(.round(.hex("#e2e8f0"), .all(8)))
     .shadow(.card(.hex("#00000011")))
-    .children({ /* ... */ });
+    .children({
+        Text("In the box").end();
+    });
 ```
 
 ### Approach 2: Style Structs (Reusable)
 
-```zig
+```zig in:learn_via_llm-ui
 const button_style = Vapor.Style{
     .layout = .center,
     .size = .hw(.px(48), .px(160)),
@@ -1104,8 +1271,8 @@ const button_style = Vapor.Style{
         .border = .round(.transparent, .all(8)),
         .font_size = 16,
         .font_weight = 600,
-        .text_color = .white,
-        .shadow = .card(.hex("#00000011")),
+        .text_color = .palette(.background),
+        .new_shadow = .card(.hex("#00000011")),
     },
     .transition = .{ .duration = 200 },
     .interactive = .{ .hover = .{ .transform = .scale() } },
@@ -1113,53 +1280,66 @@ const button_style = Vapor.Style{
 };
 
 // Apply with .style()
-Button(action, .{}).style(&button_style).children({
-    Text("Click").end();
+Button(save, .{}).style(&button_style).children({
+    Text("Save").end();
 });
 
-// Chained methods after .style() override the shared style
-Box().style(&button_style).padding(.all(32)).background(.hex("#FF0000")).children({
-    // padding and background override the base style
+// Chained calls override the shared style
+Button(save, .{}).style(&button_style).padding(.all(32)).background(.hex("#FF0000")).children({
+    Text("A bigger, red one").end();
+});
+
+// Calls that set one part keep the rest of the style's value
+Button(save, .{}).style(&button_style).pl(40).radius(.all(0)).children({
+    Text("More room on the left, square corners").end();
 });
 ```
 
-`.style(&s)` is the starting point; any builder method chained after it overrides that one property.
+- Any call chained on the element overrides what `.style(&s)` sets for it.
+- **Put `.style(&s)` first.** `.pl`, `.width`, `.zIndex`, `.radius`, `.borderStyle`, `.duration` and the like set one part of a value; they keep the style's other parts only when `.style` comes before them.
+- A `.hover(...)` is laid over the style's hover, field by field. A `.focusVisible(...)` replaces the style's.
+- **Use `.new_shadow`, never `.shadow`, in a `Style` or a `Visual`** (also in `.hover(.{ ... })`). The field `shadow` exists and compiles, but shows nothing. The chained call `.shadow(...)` is right.
+- A `Style` sets most things under `.visual`: `background`, `border`, `text_color`, `font_size`, `font_weight`, `opacity`, `new_shadow`, `transform`, `layer`. At its top level: `layout`, `direction`, `size`, `padding`, `margin`, `child_gap`, `position`, `scroll`, `font_family`, `transition`, `interactive`, `flex_wrap`.
 
 ### Merge & Extend
 
-```zig
-// merge — creates a NEW style (does not mutate)
-fn mergedStyle() Vapor.Style {
-    var base = button_style;
-    return base.merge(Vapor.Style{
-        .visual = .{ .background = .hex("#FF0000") },
-    });
-}
+`merge` and `extend` replace **whole groups**: a `.visual` in the second style replaces all of the first one's `.visual`, its border, font and shadow included. Repeat what should stay, or use chained calls instead.
 
-// extend — MUTATES the style in place (returns void)
-var mutable_style = button_style;
-mutable_style.extend(Vapor.Style{
-    .padding = .all(16),
+```zig
+const base = Vapor.Style{
+    .padding = .all(8),
+    .visual = .{ .background = .white, .border = .thin(.black) },
+};
+
+// merge — gives a NEW style; `base` stays as it is
+const danger = base.merge(.{
+    .visual = .{ .background = .hex("#FF0000"), .border = .thin(.black) }, // the border again
 });
+
+// extend — CHANGES the style in place (returns void)
+var current = base;
+fn makeRoomy() void {
+    current.extend(.{ .padding = .all(16) });
+}
 ```
 
 ### Approach 3: Inline CSS Strings
 
-For CSS properties not yet in Vapor's type system:
+For CSS properties without a call in Vapor:
 
-```zig
+```zig in:learn_via_llm-ui
 // Formatted
 Box()
     .inlineStyle("grid-template-columns: repeat({d}, 1fr)", .{column_count})
-    .children({ /* ... */ });
+    .children({});
 
 // Static string
 Box()
     .inlineStyle("clip-path: circle(50%)", .{})
-    .children({ /* ... */ });
+    .children({});
 ```
 
-> Prefer Vapor's typed API when possible. Inline styles bypass diffing.
+> Prefer Vapor's typed calls. Inline styles have no effect in a Mac window, and letter spacing, line height, text case, word breaking and cutting off text all have calls of their own (see TYPOGRAPHY).
 
 ---
 
@@ -1167,7 +1347,7 @@ Box()
 
 Vapor's layout system replaces `justify-content`, `align-items`, and `text-align`.
 
-```zig
+```text
 .layout(.center)              // Center both axes
 .layout(.left_center)         // Left horizontal, center vertical
 .layout(.right_center)        // Right horizontal, center vertical
@@ -1189,36 +1369,40 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### SIZING
 
-```zig
+```text
 .width(.px(200))              // Fixed pixels
 .width(.percent(100))         // Percentage
 .width(.fit)                  // Fit to content
-.width(.expand)               // Flex expand (like flex: 1); .grow is the same
+.width(.expand)               // Takes the room left over (like flex: 1); .grow is the same
+.width(.growFrom(240))        // 240px and a share of the room left over, less when there is
+                              // not enough (flex: 1 1 240px). In a row with .wrap(.wrap), what
+                              // does not fit at 240px goes to the next line
+.width(.growShare(2, 220))    // the same with 2 shares: twice as much extra as a .growFrom(220)
+.width(.growFromContent)      // its content's size and a share of the room left over
 .width(.full)                 // 100%
 .width(.vp(50))               // viewport units (vw for widths, vh for heights)
 .height(.px(100))
 .height(.percent(50))
 .height(.auto)
 
-// Min/Max constraints (only .px and .percent are accepted)
+// Bounds, kept beside the width or height (only .px and .percent are accepted)
 .minWidth(.px(200))
 .maxWidth(.px(800))
 .minHeight(.px(100))
 .maxHeight(.px(600))
+.width(.percent(100)).maxWidth(.px(800))   // as wide as the parent, at most 800px
+.width(.px(600)).maxWidth(.percent(100))   // 600px, but never wider than the parent
 
-// ⚠️ width, minWidth and maxWidth share ONE slot — the last call wins
-// (height, minHeight and maxHeight likewise). This does NOT give a capped width:
-//   .width(.percent(100)).maxWidth(.px(800))   // → only max-width: 800px
-// For a fixed width that never overflows its container:
-.width(.px(600)).inlineStyle("max-width: 100%", .{})
+.shrink(false)                // keeps its size when its row or column has too little room
 
 // Shorthand
 .hw(.px(100), .px(200))       // height, width (note: height first!)
 .size(.full)                  // width & height 100%
-.size(.squarePx(100))        // 100x100 square
+.size(.squarePx(100))         // 100x100 square
 .size(.hw(.px(100), .percent(100)))
 
-// Aspect ratio (an enum)
+// Aspect ratio (an enum). Works on an element closed with .end(); on one closed
+// with .children or .items it does nothing: there, put .aspect_ratio in a Style
 .aspectRatio(.landscape)      // 16 / 9
 .aspectRatio(.portrait)       // 3 / 4
 .aspectRatio(.square)         // 1 / 1
@@ -1226,7 +1410,7 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### SPACING, PADDING, MARGIN
 
-```zig
+```text
 // Gap between children
 .spacing(16)
 
@@ -1236,7 +1420,8 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 .padding(.vertical(12))              // Top & bottom
 .padding(.xy(16, 12))                // x = left & right 16, y = top & bottom 12
 .padding(.{ .left = 12, .top = 4 })  // Named sides (unnamed sides are 0)
-// Individual sides (keep the other sides; call AFTER .padding, which replaces all four):
+// Individual sides (keep the other sides; call AFTER .padding, which replaces all four,
+// and after .style, whose other sides they keep):
 .pt(16)    // padding-top
 .pb(16)    // padding-bottom
 .pl(24)    // padding-left
@@ -1262,7 +1447,7 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### DIRECTION & WRAPPING
 
-```zig
+```text
 .direction(.row)              // Horizontal (Box() default!)
 .direction(.column)           // Vertical (Stack() default)
 .wrap(.wrap)                  // Allow wrapping
@@ -1271,15 +1456,12 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### COLORS
 
-```zig
+```text
 // Theme palette tokens (auto-update on theme change).
-// The token names are YOUR app's ThemeTokens enum (see THEMES); these are examples.
-.palette(.text_color)
-.palette(.tint)
+// The token names are YOUR app's ThemeTokens enum (see THEMES). A new app has three:
+.palette(.text)
 .palette(.background)
-.palette(.border_color)
-.palette(.primary)
-.palette(.secondary)
+.palette(.tint)
 
 // Direct colors
 .hex("#FF5733")
@@ -1299,7 +1481,7 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### BACKGROUNDS
 
-```zig
+```text
 .background(.palette(.background))
 .background(.hex("#F5F5F5"))
 .background(.transparent)
@@ -1307,12 +1489,12 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 .background(.white)
 
 // Background layers (grids, dots, gradients)
-.layer(.grid(14, 1, .palette(.grid_color)))       // grid pattern
+.layer(.grid(14, 1, .hex("#f4f4f5")))             // grid pattern: size, thickness, color
 .layer(.dot(0.5, 20, .white))                     // dot pattern
 
 // Multiple layers
 .layers(&.{
-    .grid(14, 1, .palette(.grid_color)),
+    .grid(14, 1, .hex("#f4f4f5")),
     .dot(0.5, 20, .transparentize(.white, 0.3)),
 })
 .background(.palette(.background))
@@ -1323,16 +1505,16 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### BORDERS
 
-```zig
+```text
 .border(.none)
-.border(.thin(.palette(.border_color)))                    // 1px solid all sides
-.border(.round(.palette(.border_color), .all(8)))            // Rounded corners
+.border(.thin(.hex("#d4d4d8")))                    // 1px solid all sides
+.border(.round(.hex("#d4d4d8"), .all(8)))            // Rounded corners
 .border(.solid(.all(2), .palette(.tint), .all(12)))          // width, color, radius
-.border(.bottom(1, .palette(.border_color)))                 // Bottom only
-.border(.top(1, .palette(.border_color)))                    // Top only
-.border(.right(1, .palette(.border_color)))                  // Right only
-.border(.sharp(.all(1), .palette(.border_color)))            // Sharp corners with width
-.border(.{ .thickness = .all(1), .color = .palette(.border_color), .style = .dashed }) // Dashed
+.border(.bottom(1, .hex("#d4d4d8")))                 // Bottom only
+.border(.top(1, .hex("#d4d4d8")))                    // Top only
+.border(.right(1, .hex("#d4d4d8")))                  // Right only
+.border(.sharp(.all(1), .hex("#d4d4d8")))            // Sharp corners with width
+.border(.{ .thickness = .all(1), .color = .hex("#d4d4d8"), .style = .dashed }) // Dashed
 
 // Border radius only
 .radius(.all(8))
@@ -1346,7 +1528,8 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### SHADOWS
 
-```zig
+```text
+// These are chained calls. In a Style or .hover(.{ ... }) the field is .new_shadow = .card(...)
 .shadow(.card(.hex("#00000033")))                            // 4px 4px offset, no blur
 .shadow(.glow(30, .transparentize(.black, 0.1)))             // Glow effect (blur, spread = blur/2)
 .shadow(.elevation(4, .transparentize(.black, 0.1)))         // 0, depth offset, depth*2 blur
@@ -1358,21 +1541,26 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### TYPOGRAPHY
 
-```zig
-.font(16, 400, .palette(.text_color))    // size, weight, color
+```text
+.font(16, 400, .palette(.text))    // size, weight, color
 .font(24, 700, null)                     // Inherit color
 .fontSize(18)
 .fontWeight(700)
 .bold()                                  // Shorthand for .fontWeight(700)
-.fontFamily("Montserrat")
-.fontFamily("JetBrains Mono, monospace")
+.fontFamily("Montserrat")                // A font the app loads, see ICONS AND FONTS
+.fontFamily("JetBrains Mono, monospace") // Another one if the first is not loaded
 .fontStyle(.italic)
 .fontStyle(.normal)
 .textDecoration(.none)
 .textDecoration(.underline)
 .textDecoration(.line_through)
 .noDecoration()                          // Shorthand for .textDecoration(.none)
-.ellipsis(.dot)                          // Truncate with "..."
+.letterSpacing(0.5)                      // px, may be negative
+.lineHeight(24)                          // px
+.textTransform(.uppercase)               // or .lowercase .capitalize .none
+.overflowWrap(.anywhere)                 // or .break_word .normal: where a long word breaks
+.ellipsis(.dot)                          // One line, cut off with "..."
+.maxLines(3)                             // Cut off with "…" after three lines
 .whiteSpace(.normal)                     // Collapse whitespace, wrap
 .whiteSpace(.nowrap)                     // No wrapping
 .whiteSpace(.pre)                        // Preserve whitespace
@@ -1383,7 +1571,7 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### POSITIONING
 
-```zig
+```text
 .pos(.relative)
 .pos(.absolute)
 .pos(.fixed)
@@ -1398,7 +1586,7 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 ### INTERACTIVITY
 
-```zig
+```text
 .cursor(.pointer)
 .cursor(.default)
 .cursor(.grab)
@@ -1410,9 +1598,9 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 // Complex hover state (a Vapor.Types.Visual)
 .hover(.{
     .background = .palette(.tint),
-    .text_color = .white,
+    .text_color = .palette(.background),
     .transform = .scaleDecimal(1.05),
-    .shadow = .glow(20, .transparentize(.palette(.tint), 0.3)),
+    .new_shadow = .glow(20, .transparentize(.palette(.tint), 0.3)),   // NOT .shadow
 })
 
 // Keyboard focus — CSS :focus-visible. Tabbing to a button shows it, a mouse
@@ -1433,28 +1621,28 @@ These are direction-independent: `.layout(.top_left)` works correctly regardless
 
 In a `Style` struct the same states live in `.interactive = .{ .hover = ..., .focus_visible = ..., .cursor = ... }`.
 
-> **Removed in 3.9:** `.interaction(...)` and `Interactive.focus` / `Interactive.focus_within` no longer exist. Use `.hover(...)` / `.hoverScale()` / `.hoverBackground(...)` / `.hoverText(...)` for hover, and `.focusVisible(...)` / `.focusRing(...)` for focus.
+> `.interaction(...)`, `Interactive.focus` and `Interactive.focus_within` do not exist. Use `.hover(...)` / `.hoverScale()` / `.hoverBackground(...)` / `.hoverText(...)` for hover, and `.focusVisible(...)` / `.focusRing(...)` for focus.
 
 ### TRANSITIONS (Property-Level)
 
 `.duration(ms)`, or a `.transition(...)` that names no property, animates how an element **looks**: colours, opacity, shadow, corners, outline, transform and filters (the `.look` group). It does **not** animate size, position or spacing — otherwise switching tabs would animate the old tab's sizes into the new one's and crossing a breakpoint would animate. Name what should animate:
 
-```zig
+```text
 .transition(.{ .properties = &.{ .look, .width }, .duration = 200 })            // looks, and width
 .transition(.{ .properties = &.{ .opacity, .border_radius }, .duration = 200 })
 .transition(.{ .properties = &.{.layout}, .duration = 200, .timing = .easeInOut }) // size, spacing, place
-.transition(.{ .properties = &.{.all}, .duration = 200 })                       // everything
+.transition(.{ .properties = &.{.all}, .duration = 200, .delay = 100 })         // everything, 100ms later
 ```
 
 - Groups: `.look`, `.layout` (width/height and their min/max, padding, margin, gap, border width, top/right/bottom/left), `.all`. A property listed twice (directly or via a group) is written once.
 - Single properties are the CSS name in snake_case: `.color`, `.background_color`, `.border_color`, `.border_radius`, `.outline_color`, `.outline_width`, `.outline_offset`, `.opacity`, `.box_shadow`, `.transform`, `.translate`, `.scale`, `.rotate`, `.filter`, `.backdrop_filter`, `.clip_path`, `.width`, `.height`, `.min_width`, `.max_width`, `.min_height`, `.max_height`, `.padding`, `.margin`, `.gap`, `.border_width`, `.top`, `.right`, `.bottom`, `.left`, `.font_size`, `.line_height`, `.letter_spacing`, `.fill`, `.stroke`, `.stroke_width`, `.stroke_dasharray`, `.stroke_dashoffset`, `.cx`, `.cy`, `.r`, `.d`, `.background`, `.border`.
 - Deprecated (still work): `.none` → `.look`, `.linear` → `.all`, `.x_position`/`.y_position` → `.translate`, `.rotation` → `.rotate`.
-- `.duration(ms)` **replaces** any `.transition(...)` on the element, so don't chain both.
+- After a `.transition(...)` or a `.style` with one, `.duration(ms)` changes only how long it takes.
 - `.morph(true)` animates an element's style changes when it is reused, across pages too.
 
 ### VISUAL EFFECTS
 
-```zig
+```text
 .opacity(0.5)                              // 0.0 transparent, 1.0 opaque
 .blur(10)                                  // Backdrop blur (frosted glass)
 .scale(1.5)                                // Scale transform
@@ -1464,7 +1652,7 @@ In a `Style` struct the same states live in `.interactive = .{ .hover = ..., .fo
 
 ### SCROLL
 
-```zig
+```text
 .scroll(.scrollY())                       // Vertical scroll
 .scroll(.scrollX())                       // Horizontal scroll
 .scroll(.none())                           // No scroll
@@ -1473,10 +1661,10 @@ In a `Style` struct the same states live in `.interactive = .{ .hover = ..., .fo
 
 ### MULTI-COLUMN LAYOUT
 
-```zig
-Box().columns(3).spacing(16).children({
+```zig in:learn_via_llm-ui
+Box().columns(3).wrap(.wrap).spacing(16).children({
     for (articles) |article| {
-        Box().padding(.all(12)).children({
+        Box().width(.percent(33)).padding(.all(12)).children({
             Text(article.title).bold().end();
             Text(article.excerpt).end();
         });
@@ -1484,11 +1672,13 @@ Box().columns(3).spacing(16).children({
 });
 ```
 
+Each child needs a width in percent: that is its share of the row. Without one, `.columns` does nothing. `.wrap(.wrap)` lets the fourth child start a new row. For columns that fit themselves to the screen, use `.wrap(.wrap)` with `.width(.growFrom(240))` on the children.
+
 ### IDs, CLASSES, INHERITANCE
 
-```zig
+```text
 .id("main-content")                        // stable identity + DOM id; unique per page
-.class("card-container")
+.class("card-container")                   // adds the class; "card wide" adds both
 .classFmt("item-{d}", .{index})
 
 // Any other HTML attribute (data-*, title, inputmode, ...). Written in prerendered
@@ -1498,19 +1688,29 @@ Box().columns(3).spacing(16).children({
 // Refused: on* handlers, id, class, style, href, src (they have their own calls).
 // Roles and aria-* belong in .a11y(...)/.role(...)/.ariaLabel(...), which check them.
 
-// Scroll to element by ID
-Vapor.scrollIntoView("main-content", .{ .block = .start });   // .behavior = .smooth too
-
 // While the PARENT is hovered, take these fields from the parent's .hover(...)
 .inheritHover(&.{ .background, .text_color })
 // .inherit(&.{...}) is accepted but NOT implemented yet: it does nothing
 ```
 
-> ⚠️ **`.class("name")` names one shared style.** An element with a class gets its whole style written as a single CSS rule under that name, and the rule is written once — by the first element that uses the name. A second element with the same class but a different size, padding or colour silently gets the first one's styles. Only give the same class name to elements styled identically; use `.classFmt(...)` or no class for the rest. Elements without a class get generated, content-hashed class names and never collide.
+```zig
+// Scroll to an element by its id; also .behavior = .smooth
+fn toContent() void {
+    Vapor.scrollIntoView("main-content", .{ .block = .start });
+}
+```
+
+**Which style wins**, when a class of your own stylesheet (a `<style>` in `template.html`) and Vapor both style an element:
+
+1. What the element sets itself: `.padding(...)`, `.background(...)`, `.style(&s)`
+2. Your class's rules
+3. Vapor's defaults: `display: flex` on a box, no padding or margin, a button without background or border
+
+So a class can give a box padding, and `.padding(...)` on one element overrides it there. Elements may share a class and still have styles of their own. Classes do nothing in a Mac window.
 
 ### ACCESSIBILITY
 
-```zig
+```text
 .ariaLabel("Close dialog")
 .role(.button)
 .ariaExpanded(is_open)
@@ -1529,26 +1729,26 @@ Prerendered pages carry every ARIA attribute (roles and states included), escape
 By default, `Text()` persists strings across frames using an internal string table. For known-stable strings:
 
 ```zig
-Text("Static string").unmanaged().end();  // Skip persistence for performance
+Text("Static string").unmanaged().end();  // Skip persistence, for literals and globals
 ```
 
 ### ANCHOR POSITIONING
 
-```zig
-.anchorSource("myAnchor")                  // Mark as anchor source
-.placement(.top)                     // Set anchor placement direction
-.placement(.bottom_right)                  // Alias
+```text
+.anchorSource("myAnchor")                  // On the element to stick to
+.placement(.top)                           // On the Anchor("myAnchor"): which side it is on
+.placement(.bottom_right)
 ```
 
 ### SCREEN SIZES (RESPONSIVE)
 
 Platforms: `.mobile` is narrower than 768px, `.tablet` 768px and wider, `.desktop` 1024px and wider; where they overlap the wider size's rule wins. Everything here is CSS `@media`, so it follows rotation/resizing and a **prerendered page is right on every screen before the wasm loads**.
 
-```zig
+```zig in:learn_via_llm-ui
 // Show / hide by screen size
-Button(openMenu, .{}).showOn(.mobile).children({ ... });   // phones only (hamburger)
-Row().showOn(.tablet).children({ ... });                    // tablet and desktop (full nav)
-Box().hideOn(.mobile).children({ ... });                    // everything but phones
+Button(openMenu, .{}).showOn(.mobile).children({ Text("Menu").end(); });  // phones only
+Row().showOn(.tablet).children({ Text("Full nav").end(); });              // tablet and desktop
+Box().hideOn(.mobile).children({ Text("Sidebar").end(); });               // everything but phones
 
 // Style overrides for one screen size (a Vapor.Types.ResponsiveStyle)
 Stack()
@@ -1559,16 +1759,20 @@ Stack()
         .padding = .all(16),
         .visual = .{ .font_size = 14 },
     })
-    .children({ ... });
+    .children({
+        Text("Content").end();
+    });
 ```
 
-- `ResponsiveStyle` fields: `size`, `padding`, `margin`, `direction`, `child_gap`/`spacing`, `flex_wrap`, `flex_type`, `scroll`, `layout`, `position`, `placement`, `aspect_ratio`, `font_family`, `visual`. An override writes only what it sets (a Stack stays a column).
+- `ResponsiveStyle` fields: `size`, `padding`, `margin`, `direction`, `child_gap`/`spacing`, `flex_wrap`, `flex_type`, `shrink`, `scroll`, `layout`, `position`, `placement`, `aspect_ratio`, `font_family`, `visual`. An override writes only what it sets (a Stack stays a column).
 - Call `.responsive(platform, ...)` **once per platform** — a second call for the same platform replaces the first. It keeps a `.hideOn`/`.showOn` set on that platform.
 - Prefer these to branching on `Vapor.isMobile()`: that works in the browser, but the static generator always answers false, so prerendered pages get the desktop branch.
 
 ---
 
 ### COMPLETE BUILDER METHOD REFERENCE
+
+For every element but `TextField` and `TextArea`, which lack some of these (see TextField).
 
 #### Layout & Sizing
 | Method | Signature | Description |
@@ -1578,16 +1782,19 @@ Stack()
 | `.spacing(v)` | `(u8) → Self` | Gap between children |
 | `.wrap(v)` | `(FlexWrap) → Self` | Flex wrap |
 | `.center()` | `() → Self` | Shorthand .layout(.center) |
-| `.columns(n)` | `(u8) → *const Self` | n children per row; a child's percent width is its share of the row |
+| `.columns(n)` | `(u8) → *const Self` | n children per row; each needs a percent width, its share of the row |
 | `.size(v)` | `(Size) → Self` | Width + height |
 | `.width(v)` | `(Sizing) → Self` | Width |
 | `.height(v)` | `(Sizing) → Self` | Height |
 | `.hw(h,w)` | `(Sizing,Sizing) → Self` | Height, width |
-| `.minWidth(v)` | `(Sizing) → Self` | Min width (.px/.percent); shares width's slot |
-| `.maxWidth(v)` | `(Sizing) → Self` | Max width (.px/.percent); shares width's slot |
-| `.minHeight(v)` | `(Sizing) → Self` | Min height; shares height's slot |
-| `.maxHeight(v)` | `(Sizing) → Self` | Max height; shares height's slot |
-| `.aspectRatio(v)` | `(AspectRatio) → Self` | `.square`, `.portrait`, `.landscape` |
+| `.minWidth(v)` | `(Sizing) → Self` | Min width (.px/.percent), beside the width |
+| `.maxWidth(v)` | `(Sizing) → Self` | Max width (.px/.percent), beside the width |
+| `.minHeight(v)` | `(Sizing) → Self` | Min height, beside the height |
+| `.maxHeight(v)` | `(Sizing) → Self` | Max height, beside the height |
+| `.shrink(v)` | `(bool) → Self` | `false`: keeps its size when there is too little room |
+| `.aspectRatio(v)` | `(AspectRatio) → Self` | `.square`, `.portrait`, `.landscape`; only with `.end()` |
+| `.placement(v)` | `(AnchorPlacement) → Self` | Side of the `Anchor`'s source |
+| `.anchorSource(n)` | `([]const u8) → Self` | What an `Anchor(n)` sticks to |
 | `.responsive(p,s)` | `(Platform, ResponsiveStyle) → Self` | Overrides for one screen size |
 | `.hideOn(p)` | `(Platform) → Self` | Hide on a screen size (CSS) |
 | `.showOn(p)` | `(Platform) → Self` | Show only on a screen size (CSS) |
@@ -1625,8 +1832,12 @@ Stack()
 | `.fontStyle(v)` | `(FontStyle) → Self` | Italic etc |
 | `.textDecoration(v)` | `(TextDecoration) → Self` | Underline etc |
 | `.noDecoration()` | `() → Self` | Remove decoration |
-| `.ellipsis(v)` | `(Ellipsis) → Self` | Text truncation |
+| `.ellipsis(v)` | `(Ellipsis) → Self` | One line, cut off |
+| `.maxLines(n)` | `(u8) → Self` | Cut off after n lines |
 | `.whiteSpace(v)` | `(WhiteSpace) → Self` | Whitespace handling |
+| `.letterSpacing(px)` / `.lineHeight(px)` | `(f32) → Self` | In pixels |
+| `.textTransform(v)` | `(TextTransform) → Self` | `.uppercase`, `.lowercase`, `.capitalize`, `.none` |
+| `.overflowWrap(v)` | `(OverflowWrap) → Self` | `.anywhere`, `.break_word`, `.normal` |
 | `.border(v)` | `(Border) → Self` | Border |
 | `.borderStyle(v)` | `(BorderStyle) → Self` | Dashed, solid etc |
 | `.radius(v)` | `(BorderRadius) → Self` | Border radius |
@@ -1634,7 +1845,8 @@ Stack()
 | `.blur(v)` | `(?u8) → Self` | Backdrop blur |
 | `.outline(v,c)` | `(Outline, ?Color) → Self` | Outline style + colour (takes no space) |
 | `.layer(v)` | `(?BackgroundLayer) → Self` | Background layer |
-| `.layers(v)` | `(?[]BackgroundLayer) → Self` | Multiple layers |
+| `.layers(v)` | `(?[]const BackgroundLayer) → Self` | Multiple layers |
+| `.colorMix(v)` | `(ColorMix) → Self` | CSS `color-mix` |
 
 #### Transform
 | Method | Signature | Description |
@@ -1662,7 +1874,7 @@ Stack()
 | `.focusVisible(v)` | `(Visual) → Self` | Style while keyboard-focused (`:focus-visible`) |
 | `.focusRing(c)` | `(Color) → Self` | `.focusVisible(.ring(c))`: 2px outline, 2px offset |
 | `.transition(v)` | `(Transition) → Self` | Transition config (`.look` unless named) |
-| `.duration(v)` | `(u32) → Self` | Transition ms, look only; replaces `.transition` |
+| `.duration(v)` | `(u32) → Self` | Transition ms; the look only, unless a `.transition` names more |
 | `.morph(v)` | `(bool) → Self` | Animate style changes when reused |
 | `.hidden(v)` | `(bool) → Self` | Conditional hide |
 | `.scroll(v)` | `(Scroll) → Self` | Scroll behavior |
@@ -1674,6 +1886,7 @@ Stack()
 | `.onChange(fn,args)` | `(fn, tuple) → *const Self` | DOM `input` event; `fn(args..., *Event)` |
 | `.onHover(fn,args)` | `(fn, tuple) → *const Self` | Pointer enters; `fn(args..., *Event)` |
 | `.onLeave(fn,args)` | `(fn, tuple) → *const Self` | Pointer leaves; `fn(args..., *Event)` |
+| `.ifMouseOver(fn,args)` | `(fn, tuple) → *const Self` | Pointer moves onto it, and again when it leaves |
 | `.onHoverCtx(fn,args)` | `(fn, tuple) → Self` | mouseenter; `fn(args..., *Event)` |
 | `.onFocus(cb)` | `(fn(*Event) void) → Self` | Focus |
 | `.onBlur(cb)` | `(fn(*Event) void) → Self` | Blur |
@@ -1696,9 +1909,9 @@ Stack()
 |--------|-----------|-------------|
 | `.id(v)` | `([]const u8) → Self` | Stable identity + DOM id |
 | `.attribute(n,v)` | `([]const u8, []const u8) → Self` | Any other HTML attribute |
-| `.class(v)` | `([]const u8) → Self` | Named class = one shared rule (see warning above) |
-| `.classFmt(fmt,args)` | `(comptime,any) → Self` | Dynamic class |
-| `.style(ptr)` | `(*const Style) → Self` | Shared style; chained methods override it |
+| `.class(v)` | `([]const u8) → Self` | Adds the class (see "Which style wins") |
+| `.classFmt(fmt,args)` | `(comptime,any) → Self` | Adds a formatted class |
+| `.style(ptr)` | `(*const Style) → Self` | Shared style, first in the chain; the other calls override it |
 | `.inlineStyle(fmt,args)` | `(comptime,any) → Self` | Raw CSS, formatted (`{{`/`}}` for literal braces) |
 | `.inherit(fields)` | `([]StyleFields) → Self` | Not implemented yet (no-op) |
 | `.inheritHover(fields)` | `([]StyleFields) → Self` | Take fields from the parent's hover style |
@@ -1713,11 +1926,13 @@ Stack()
 #### Accessibility
 | Method | Signature | Description |
 |--------|-----------|-------------|
+| `.a11y(v)` | `(Accessibility) → Self` | All ARIA at once |
 | `.ariaLabel(v)` | `([]const u8) → Self` | Accessible name |
 | `.role(v)` | `(Role) → Self` | ARIA role |
 | `.ariaExpanded(v)` | `(bool) → Self` | Expanded state |
 | `.ariaSelected(v)` | `(bool) → Self` | Selected state |
 | `.ariaControls(v)` | `([]const u8) → Self` | Controls target |
+| `.ariaActiveDescendant(v)` | `(?[]const u8) → Self` | The active item's id |
 | `.ariaHidden(v)` | `(bool) → Self` | Hide from a11y |
 | `.tabIndex(v)` | `(i16) → Self` | Tab order |
 
@@ -1737,10 +1952,8 @@ Stack()
 ### Route Registration
 
 ```zig
-// main.zig
-const Vapor = @import("vapor");
-
-export fn init() void {
+// src/main.zig
+pub export fn init() void {
     Vapor.init(.{});
 
     // Explicit string routes
@@ -1751,25 +1964,42 @@ export fn init() void {
     // same position (/user/new before /user/:id); routes can nest under a dynamic segment.
     Vapor.Page(.{ .route = "/user/:id" }, UserPage, null);
     Vapor.Page(.{ .route = "/user/:id/edit" }, EditUserPage, null);
-    // In UserPage's render: Vapor.routeParam("id") → "42" on /user/42 (?[]const u8,
-    // valid during render — Vapor.dupe it to keep it)
 
     // Rendered for any path no page matches. Without it, Vapor shows a built-in
     // "Page not found" page (inside your layouts) with Go back and Home buttons.
     Vapor.Page(.{ .route = "/error" }, NotFoundPage, null);
 
-    // File-based routing using @src()
-    // Place files in routes/ directory. The path auto-resolves.
-    // routes/app/about/page.zig → route "/app/about"
-    const AboutPage = @import("routes/app/about/page.zig");
-    AboutPage.init();
+    // A page in a file of its own registers itself in its init()
+    @import("routes/app/about/Page.zig").init();
 }
+
+fn Home() void { Text("Home").end(); }
+fn About() void { Text("About").end(); }
+fn aboutDeinit() void {} // runs when the app leaves /about
+
+fn UserPage() void {
+    // "42" on /user/42. Valid during render: Vapor.dupe(id, .persist) to keep it
+    const id = Vapor.routeParam("id") orelse return;
+    Text(id).end();
+}
+fn EditUserPage() void { Text("Edit").end(); }
+fn NotFoundPage() void { Text("Nothing here").end(); }
 ```
 
 ### File-Based Routing with @src()
 
-```zig
-// routes/app/about/page.zig → automatically becomes "/app/about"
+The route is the file's folder under `src/routes/`. The file's own name does not count:
+
+| File | Route |
+|------|-------|
+| `src/routes/Page.zig` | `/` |
+| `src/routes/home/Page.zig` | `/home` (not `/`) |
+| `src/routes/app/about/Page.zig` | `/app/about` |
+
+`src/main.zig` still has to call each page's `init()`.
+
+```zig file:routes/app/about/Page.zig
+// src/routes/app/about/Page.zig → "/app/about"
 const Vapor = @import("vapor");
 
 pub fn init() void {
@@ -1795,22 +2025,20 @@ fn goHome() void {
 }
 
 fn goToUser(id: u32) void {
-    const url = Vapor.fmtln("/user/{d}", .{id});
-    Vapor.navigate(url);
+    Vapor.navigate(Vapor.fmtln("/user/{d}", .{id}));
 }
 
-// Button navigation
-Button(goHome, .{}).children({ Text("Go Home").end(); });
+fn render() void {
+    // Button navigation
+    Button(goHome, .{}).children({ Text("Go Home").end(); });
+    Button(goToUser, .{@as(u32, 42)}).children({ Text("User 42").end(); });
 
-// Link component (SPA-style, no page reload)
-Link(.{ .url = "/about" }).children({
-    Text("About").end();
-});
+    // Link component (SPA-style, no page reload)
+    Link(.{ .url = "/about" }).children({ Text("About").end(); });
 
-// External link
-Link(.{ .url = "https://vapor.dev" }).children({
-    Text("Vapor").end();
-});
+    // External link
+    Link(.{ .url = "https://vapor.dev" }).children({ Text("Vapor").end(); });
+}
 ```
 
 | Call | Does |
@@ -1827,9 +2055,14 @@ Link(.{ .url = "https://vapor.dev" }).children({
 | `Vapor.origin()` | `"https://example.com"` |
 | `Vapor.scrollTo(x, y)` | Scroll the window |
 
-```zig
+```zig in:learn_via_llm-ui
 // Mark the current page in a menu
-const active = std.mem.eql(u8, Vapor.currentPath(), item.route);
+for (items) |item| {
+    const active = std.mem.eql(u8, Vapor.currentPath(), item.route);
+    Link(.{ .url = item.route }).children({
+        Text(item.name).fontWeight(if (active) 700 else 400).end();
+    });
+}
 ```
 
 ---
@@ -1838,14 +2071,20 @@ const active = std.mem.eql(u8, Vapor.currentPath(), item.route);
 
 Layouts wrap pages at a route prefix. Components in a layout render on every sub-path.
 
-```zig
+```zig in:learn_via_llm-pages
 fn registerLayouts() !void {
+    try Vapor.registerLayout("/", siteLayout, .{});                   // every page
     try Vapor.registerLayout("/app", appLayout, .{});
-    try Vapor.registerLayout("/docs", docsLayout, .{ .reset = true });
+    try Vapor.registerLayout("/docs", docsLayout, .{ .reset = true }); // without siteLayout
+}
+
+fn siteLayout(page: Vapor.PageFn) void {
+    Navbar.render();
+    page();
 }
 
 fn appLayout(page: Vapor.PageFn) void {
-    Navbar.render();    // Shows on ALL /app/* routes
+    Text("App").end();  // Shows on ALL /app/* routes, inside siteLayout
     page();             // The actual page content renders here
     Footer.render();    // Shows on ALL /app/* routes
 }
@@ -1858,21 +2097,10 @@ fn docsLayout(page: Vapor.PageFn) void {
 ```
 
 - `page` is `*const fn () void` — the current route's render function
-- `.reset = true` breaks the layout hierarchy (parent layout won't apply)
+- Layouts nest, outermost first: `/app/about` renders in `siteLayout`, in it `appLayout`, in it the page
+- `.reset = true` drops the layouts above: `/docs/intro` renders only in `docsLayout`
 - State persists across route changes by default. Full page reload resets state.
-- You can register layouts anywhere in your codebase
-
-```zig
-// Example: /app/about will render with the appLayout
-// /docs/getting-started will render with docsLayout (parent layout reset)
-
-fn registerLayouts() !void {
-    try Vapor.registerLayout("/app", layout, .{});
-    try Vapor.registerLayout("/app/about", layoutAbout, .{ .reset = true });
-}
-
-// Now /app/about uses ONLY layoutAbout, not layout + layoutAbout
-```
+- Call `registerLayouts() catch {};` in `init()`, after `Vapor.init`. `"/root"` is reserved
 
 ---
 
@@ -1904,44 +2132,56 @@ fn render() void {
 
 `Vapor.Builder(.static)` is kept only for source compatibility: every state type returns the same builder (`Vapor.PureComponent`), so `Static.Text(...)` behaves exactly like `Text(...)`. There is no per-element "never update" mode — unchanged elements already produce no DOM work. For strings that outlive the page (literals, globals) `.unmanaged()` skips the text copy.
 
-### Immediate Mode
-
-Entire render tree runs every frame. Vapor still only updates affected DOM elements.
-
-```zig
-export fn init() void {
-    Vapor.init(.{ .mode = .immediate });
-    Vapor.Page(.{ .route = "/" }, render, null);
-}
-```
-
 ### Retained Mode (Explicit Control)
 
-You must explicitly tell Vapor when to update.
+Nothing updates until you call `Vapor.cycle()`. Turn it on in `Vapor.init`:
 
-#### Using cycle()
 ```zig
+pub export fn init() void {
+    Vapor.init(.{ .mode = .retained });
+    Vapor.Page(.{ .route = "/" }, render, null);
+}
+
 var counter: usize = 0;
 
 fn increment() void {
     counter += 1;
     Vapor.cycle();  // Manually trigger UI update
 }
+
+fn render() void {
+    Button(increment, .{}).children({ Text(counter).end(); });
+}
 ```
+
+### When You Need cycle() in Atomic Mode
+
+Vapor updates the page by itself after an event, a timeout or a response. Call `Vapor.cycle()` after changing state in:
+
+- a `Form`'s submit handler
+- a `.pointermove` or `.scroll` handler (they can fire many times a frame)
+- a handler added with `Element.listen`, or on an element with `.cycle(false)`
 
 ### Cross-File State Sharing
 
 Since Vapor is just Zig (no transpilation), import variables directly:
 
-```zig
+```zig file:GlobalState.zig
 // GlobalState.zig
 pub var count: u32 = 0;
 pub var user_name: []const u8 = "";
+```
 
+```zig
 // AnyOtherFile.zig
 const State = @import("GlobalState.zig");
+
 fn increment() void { State.count += 1; }
-fn render() void { Text(State.user_name).end(); }
+
+fn render() void {
+    Text(State.user_name).end();
+    Button(increment, .{}).children({ Text(State.count).end(); });
+}
 ```
 
 No context, no stores, no prop drilling.
@@ -1950,7 +2190,7 @@ No context, no stores, no prop drilling.
 
 ## MEMORY ARENAS
 
-WASM has a fixed memory buffer. Vapor simplifies management with arenas.
+The app's memory grows as it needs it. You say how long something has to last by choosing an arena.
 
 | Arena      | Lifetime              | Use For                                       |
 |------------|-----------------------|-----------------------------------------------|
@@ -1963,18 +2203,36 @@ Those three are the only arenas (`Vapor.Arena`). A global that points into `.vie
 ### Usage
 
 ```zig
-// Frame — auto-freed after render
-const label = Vapor.fmtln("Count: {d}", .{counter});  // uses frame arena internally
-Text(label).end();
+const Item = struct { name: []const u8 = "" };
+const AppState = struct { visits: u32 = 0 };
 
-// View — freed on navigation
-var page_items = Vapor.arena(.view).alloc(Item, 100) catch return;
+var counter: u32 = 0;
+var input_text: []const u8 = "";
+var page_items: []Item = &.{};
+var saved_name: []const u8 = "";
+var app_state: *AppState = undefined;
 
-// Persist — lives forever
-const text_copy = Vapor.arena(.persist).dupe(u8, input_text) catch return;
+pub fn init() void {
+    // Persist — lives as long as the app
+    app_state = Vapor.arena(.persist).create(AppState) catch return;
+    app_state.* = .{};
+}
 
-// Persist — create struct
-var app_state = Vapor.arena(.persist).create(AppState) catch unreachable;
+fn mounted() void {
+    // View — freed when the app leaves the page
+    page_items = Vapor.arena(.view).alloc(Item, 100) catch return;
+    for (page_items) |*item| item.* = .{};
+}
+
+fn saveName() void {
+    saved_name = Vapor.dupe(input_text, .persist); // "" if there is no memory
+}
+
+fn render() void {
+    // Frame — freed two renders later
+    const label = Vapor.fmtln("Count: {d}", .{counter});  // uses the frame arena
+    Text(label).end();
+}
 ```
 
 ### Arena Decision Flowchart
@@ -1998,74 +2256,81 @@ Vapor wraps `std.array_list.Managed(T)` with automatic arena allocation.
 ### Creating
 
 ```zig
-var todos = Vapor.array(TodoItem, .persist);         // Lives entire session
-var search_results = Vapor.array(Result, .view);     // Lives until route change
-var temp_items = Vapor.array(Item, .frame);           // Lives only this render
+const Todo = struct { text: []const u8, completed: bool = false };
 
-// With explicit type annotation
-var todos: Vapor.Array(TodoItem) = Vapor.array(TodoItem, .persist);
+// A file-scope array starts as undefined and is made in init():
+// Vapor.array(...) cannot run at file scope.
+var todos: Vapor.Array(Todo) = undefined;
 
-// Initialize in init() for arrays that start as undefined
-var todos: Vapor.Array(TodoItem) = undefined;
 pub fn init() void {
-    todos = Vapor.array(TodoItem, .persist);
+    todos = Vapor.array(Todo, .persist);     // .view: until the page is left; .frame: this render
 }
 ```
 
 ### Methods
 
 ```zig
-// Adding
-todos.append(item) catch return;
-todos.appendSlice(&.{ item1, item2 }) catch return;
+const Todo = struct { text: []const u8 };
 
-// Accessing
-const first = todos.items[0];
-const all = todos.items;                  // underlying slice
-const count = todos.items.len;
+fn edit(todos: *Vapor.Array(Todo), index: usize) void {
+    // Adding
+    todos.append(.{ .text = "one" }) catch return;
+    todos.appendSlice(&.{ .{ .text = "two" }, .{ .text = "three" } }) catch return;
 
-// Removing
-_ = todos.orderedRemove(index);           // preserve order
-_ = todos.swapRemove(index);             // faster (swaps with last)
-todos.clearRetainingCapacity();           // remove all, keep memory
-todos.clearAndFree();                     // remove all, free memory
+    // Accessing
+    const first = todos.items[0];
+    const all = todos.items;                  // underlying slice
+    std.log.info("{s} of {d}", .{ first.text, all.len });
 
-// Iteration
-for (todos.items) |todo| { }
-for (todos.items, 0..) |todo, i| { }
+    // Iteration
+    for (todos.items) |todo| std.log.info("{s}", .{todo.text});
+    for (todos.items, 0..) |todo, i| std.log.info("{d}: {s}", .{ i, todo.text });
+    for (todos.items) |*todo| todo.text = "changed"; // a pointer, to change the items
+
+    // Removing
+    _ = todos.orderedRemove(index);           // preserve order
+    _ = todos.swapRemove(index);              // faster (swaps with last)
+    todos.clearRetainingCapacity();           // remove all, keep memory
+    todos.clearAndFree();                     // remove all, free memory
+}
 ```
 
 ### Match Arenas!
 
 ```zig
-// ✅ CORRECT — both .persist
-var todos = Vapor.array(TodoItem, .persist);
-const text = Vapor.arena(.persist).dupe(u8, input) catch return;
-todos.append(.{ .text = text }) catch return;
+const Todo = struct { text: []const u8 };
+var todos: Vapor.Array(Todo) = undefined;     // Vapor.array(Todo, .persist) in init()
 
-// ❌ WRONG — .frame data in .persist array = dangling pointer
-const text = Vapor.arena(.frame).dupe(u8, input) catch return;
-todos.append(.{ .text = text }) catch return;
+fn add(input: []const u8) void {
+    // ✅ CORRECT — both .persist
+    const text = Vapor.arena(.persist).dupe(u8, input) catch return;
+    todos.append(.{ .text = text }) catch return;
+
+    // ❌ WRONG — .frame data in .persist array = dangling pointer
+    // const text = Vapor.arena(.frame).dupe(u8, input) catch return;
+}
 ```
 
 ### Common Array Patterns
 
 **Filtering for display (use .frame):**
 ```zig
+const Todo = struct { text: []const u8, completed: bool = false };
+var todos: Vapor.Array(Todo) = undefined;     // Vapor.array(Todo, .persist) in init()
+
 fn render() void {
-    var active = Vapor.array(TodoItem, .frame);
+    var active = Vapor.array(Todo, .frame);   // freed by itself, after the render
     for (todos.items) |todo| {
         if (!todo.completed) active.append(todo) catch continue;
     }
     for (active.items) |todo| { Text(todo.text).end(); }
-    // active is automatically freed after render
 }
 ```
 
 **Page-specific data (use .view):**
 ```zig
+const SearchResult = struct { title: []const u8 };
 var results: ?Vapor.Array(SearchResult) = null;
-
 fn mounted() void {                             // e.g. Vapor.Hooks(.{ .mounted = mounted })
     results = Vapor.array(SearchResult, .view); // freed when the app leaves this page
 }
@@ -2113,11 +2378,12 @@ fn render() void {
 ### Keyboard Events in Forms
 
 ```zig
+var input_text: []const u8 = "";
+
 fn handleKeyDown(evt: *Vapor.Event) void {
-    const key = evt.key();
-    if (std.mem.eql(u8, key, "Enter")) {
+    if (std.mem.eql(u8, evt.key(), "Enter")) {
         evt.preventDefault();
-        submitForm();
+        std.log.info("Submitted: {s}", .{input_text});
     }
 }
 
@@ -2133,17 +2399,21 @@ fn render() void {
 ### With Context Data
 
 ```zig
+var input_text: []const u8 = "";
+
 fn handleKeyDownCtx(form_id: u32, evt: *Vapor.Event) void {
     if (std.mem.eql(u8, evt.key(), "Enter")) {
         evt.preventDefault();
-        submitById(form_id);
+        std.log.info("Form {d}: {s}", .{ form_id, input_text });
     }
 }
 
-TextField(.string)
-    .bind(&input_text)
-    .onEvent(.keydown, handleKeyDownCtx, .{@as(u32, 1)})
-    .end();
+fn render() void {
+    TextField(.string)
+        .bind(&input_text)
+        .onEvent(.keydown, handleKeyDownCtx, .{@as(u32, 1)})
+        .end();
+}
 ```
 
 ---
@@ -2166,7 +2436,7 @@ TextField(.string)
 | `.onMount(fn, .{a})` / `Vapor.onMount(fn, .{a})` | `fn(A) void`              |
 | `Vapor.addGlobalListener(.keydown, fn)`   | `fn(*Vapor.Event) void`          |
 
-The args are always a tuple (`.{}` for none). Handlers taking an event get it **last**, after the args. A wrong signature is a compile error. After a handler runs, vapor rerenders the page.
+The args are always a tuple (`.{}` for none). Handlers taking an event get it **last**, after the args. A wrong signature is a compile error. After a handler runs, vapor rerenders the page, except for a `Form`'s submit, `.pointermove` and `.scroll`: call `Vapor.cycle()` in those.
 
 ### Event Methods
 
@@ -2182,53 +2452,79 @@ The args are always a tuple (`.{}` for none). Handlers taking an event get it **
 | `evt.preventDefault()`| Prevent default action     |
 | `evt.stopPropagation()`| Stop bubbling             |
 | `evt.clientX()` / `clientY()` / `offsetX()` / `pageX()` / `movementX()` ... | Pointer position (`f32`) |
-| `evt.formData(&value)` | A submitted `Form`'s fields as a copy of `value.*` (fields matched by `.fieldName`) |
+| `evt.formData(&value)` | A submitted `Form`'s fields as a copy of `value.*`, filled **in the order** of the form's fields; each needs a `.fieldName` |
 
 ### Element Events
 
 ```zig
-// Hover events
-Box()
-    .onHover(handleHover, .{})
-    .onLeave(handleLeave, .{})
-    .children({ /* ... */ });
+const Item = struct { name: []const u8 };
+var items: []Item = &.{};
+var hovered = false;
+var current_item: ?*Item = null;
+var text: []const u8 = "";
 
 fn handleHover(_: *Vapor.Event) void { hovered = true; }
 fn handleLeave(_: *Vapor.Event) void { hovered = false; }
 
-// With context
-Box()
-    .onEvent(.pointerenter, handleHoverItem, .{item})
-    .children({ /* ... */ });
-
+// With args: they come first, the event last
 fn handleHoverItem(item: *Item, _: *Vapor.Event) void {
     current_item = item;
 }
+fn handleFocus(field_id: u32, _: *Vapor.Event) void { std.log.info("focus {d}", .{field_id}); }
+fn handleBlur(field_id: u32, _: *Vapor.Event) void { std.log.info("blur {d}", .{field_id}); }
 
-// Focus/Blur
-TextField(.string)
-    .onEvent(.focus, handleFocus, .{id})
-    .onEvent(.blur, handleBlur, .{id})
-    .end();
+fn render() void {
+    // Hover events
+    Box()
+        .onHover(handleHover, .{})
+        .onLeave(handleLeave, .{})
+        .children({ Text(if (hovered) "Over" else "Out").end(); });
+
+    for (items) |*item| {
+        Box()
+            .onEvent(.pointerenter, handleHoverItem, .{item})
+            .children({ Text(item.name).end(); });
+    }
+
+    // Focus/Blur
+    TextField(.string)
+        .bind(&text)
+        .onEvent(.focus, handleFocus, .{@as(u32, 1)})
+        .onEvent(.blur, handleBlur, .{@as(u32, 1)})
+        .end();
+}
 ```
 
 ### Global Events
 
 ```zig
+var search_open = false;
+var key_listener: ?u32 = null;
+
 fn mount() void {
-    _ = Vapor.addGlobalListener(.keydown, handleKeyPress);
+    key_listener = Vapor.addGlobalListener(.keydown, handleKeyPress);
+}
+
+fn destroy() void {
+    if (key_listener) |id| _ = Vapor.removeGlobalListener(.keydown, id);
+    key_listener = null;
 }
 
 fn handleKeyPress(evt: *Vapor.Event) void {
-    const key = evt.key();
-    if (std.mem.eql(u8, key, "Escape")) {
+    if (std.mem.eql(u8, evt.key(), "Escape")) {
         evt.preventDefault();
-        close();
+        search_open = false;
     }
-    if (std.mem.eql(u8, key, "k") and evt.metaKey()) {
+    if (std.mem.eql(u8, evt.key(), "k") and evt.metaKey()) {
         evt.preventDefault();
-        openSearch();
+        search_open = true;
     }
+}
+
+fn render() void {
+    Vapor.Hooks(.{ .mounted = mount, .destroy = destroy })({
+        if (search_open) Text("Search").end();
+    });
 }
 ```
 
@@ -2254,12 +2550,12 @@ fn destroy() void {
 }
 
 fn onKey(evt: *Vapor.Event) void {
-    _ = evt;
+    std.log.debug("{s}", .{evt.key()});
 }
 
 fn render() void {
     Vapor.Hooks(.{ .mounted = mount, .destroy = destroy })({
-        TextField(.string).ref(&field).onChange(onWrite, .{}).end();
+        TextField(.string).ref(&field).end();
     });
 }
 ```
@@ -2311,19 +2607,19 @@ fn render() void {
 }
 ```
 
-Available hooks (`Vapor.HooksFuncs`, all `fn () void`): `.mounted`, `.created` (both fire once the element is on the page), `.updated`, `.destroy`
+Available hooks (`Vapor.HooksFuncs`, all `fn () void`): `.mounted`, `.created` (both fire once the element is on the page), `.updated`, `.destroy`. Destroy hooks also run when the app leaves the page.
 
 For mount with arguments, use the element's `.onMount(fn, args)` (also `.onUpdate`, `.onDestroy`), or `Vapor.onMount(fn, args)` inside the UI:
-```zig
+```zig in:learn_via_llm-ui
 Box().onMount(loadUser, .{user_id}).children({   // fn loadUser(id: u32) void
-    // children
+    Text("User").end();
 });
 ```
 
 ### Tree Hooks
 
-```zig
-// After the virtual DOM is generated
+```zig in:learn_via_llm-ui
+// After the virtual DOM is generated. Cleared after each render: register it in render()
 Vapor.onCommit(callback);            // fn () void
 
 // After the render is laid out on the page
@@ -2370,125 +2666,131 @@ fn aboutHook(ctx: Vapor.lib.HookContext) void {
 ### Defining Theme Colors (Theme.zig)
 
 ```zig
-const std = @import("std");
+// src/Theme.zig — a new app's, with a fourth colour, border, added
 const Vapor = @import("vapor");
 const Color = Vapor.Types.Color;
 
 pub const Mode = enum(u8) { light, dark };
 
-pub const ThemeTokens = enum(u8) {
-    tint, border_color, text_color, background, primary, secondary,
-};
+pub const ThemeTokens = enum(u8) { none, text, background, tint, border };
 
 pub const Colors = struct {
-    tint: Color,
-    border_color: Color,
-    text_color: Color,
+    text: Color,
     background: Color,
-    primary: Color,
-    secondary: Color,
+    tint: Color,
+    border: Color,
 };
 
 pub const Light = Colors{
-    .tint = .hex("#002bff"),
-    .border_color = .hex("#262626"),
-    .text_color = .hex("#212121"),
+    .text = .black,
     .background = .white,
-    .primary = .rgb(255, 255, 255),
-    .secondary = .rgb(0, 0, 0),
+    .tint = .hex("#002bff"),
+    .border = .hex("#d4d4d8"),
 };
 
 pub const Dark = Colors{
-    .tint = .hex("#F2FF00"),
-    .border_color = .hex("#27272a"),
-    .text_color = .hex("#EAEAEA"),
+    .text = .hex("#EAEAEA"),
     .background = .hex("#0F0F0F"),
-    .primary = .rgb(0, 0, 0),
-    .secondary = .rgba(255, 255, 255, 1.0),
+    .tint = .hex("#C2FE0A"),
+    .border = .hex("#27272a"),
 };
 
 pub var mode: Mode = .light;
+
+// The JS runtime calls this at the start when the visitor's theme is dark
+pub export fn setTheme(new_mode: Mode) void {
+    mode = new_mode;
+}
 
 pub fn toggleTheme() void {
     mode = switch (mode) {
         .dark => .light,
         .light => .dark,
     };
-    Vapor.store("theme", @tagName(mode));   // read back with Vapor.load([]const u8, "theme")
-    Vapor.lib.toggleTheme();
+    Vapor.lib.toggleTheme(); // switches the page, and remembers the choice
 }
 ```
 
-Each `ThemeTokens` tag must have a `Colors` field of the same name: a theme is written as CSS variables `--<field>` and `.palette(.<token>)` reads `--<token>`. Theme colours must be literal colours (`.hex`, `.rgb`, `.white`, ...), not `.palette(...)`; their alpha is not used (use `.transparentize(.palette(.x), a)` at the call site).
+To add a colour, add its name in **four** places: `ThemeTokens`, `Colors`, `Light` and `Dark`. `.palette(.border)` then works. A token without a colour of the same name compiles, but shows no colour. Theme colours must be literal colours (`.hex`, `.rgb`, `.white`, ...), not `.palette(...)`; their alpha is not used (use `.transparentize(.palette(.tint), 0.5)` where you need it).
 
 ### Registering Themes
 
-```zig
-// In main.zig init()
-Vapor.setGlobalStyleVariables(.{
-    .themes = &[_]Vapor.ThemeDefinition{
-        Vapor.ThemeDefinition{ .name = "light", .theme = Theme.Light, .default = true },
-        Vapor.ThemeDefinition{ .name = "dark", .theme = Theme.Dark },
-    },
-});
+A new app does not do this yet. Without it, every `.palette(...)` colour is missing:
 
-// You can register unlimited themes:
-// Vapor.ThemeDefinition{ .name = "midnight", .theme = Theme.Midnight },
-// Vapor.ThemeDefinition{ .name = "forest", .theme = Theme.Forest },
+```zig
+const Theme = @import("theme"); // the module, not the file
+
+pub export fn init() void {
+    Vapor.init(.{});
+    Vapor.setGlobalStyleVariables(.{
+        .themes = &.{
+            .{ .name = "light", .theme = Theme.Light, .default = true },
+            .{ .name = "dark", .theme = Theme.Dark },
+        },
+    });
+    @import("routes/Page.zig").init();
+}
 ```
 
-> Registering themes adds ~11kb to bundle size.
+- Exactly one theme is the `.default`. The other must be named `"dark"`: that is the one `Vapor.lib.toggleTheme()` switches to, and the one visitors with a dark system see.
+- You can register more themes, but to show one your own JS has to set `<html data-theme="midnight">`.
+- Texts without a colour get the one of `body` in `template.html`. Make that `color: rgb(var(--text));`, or they stay black in the dark theme.
 
 ### Using Theme Colors
 
 ```zig
-// All .palette() references auto-update when theme changes
-Text("Hello").font(16, 500, .palette(.text_color)).end();
-Box().background(.palette(.background)).border(.thin(.palette(.border_color))).children({ ... });
+const Theme = @import("theme");
 
-// Theme toggle button
-Button(Theme.toggleTheme, .{}).children({
-    Icon(.cloud_moon).font(16, 400, .palette(.text_color)).end();
-});
+fn render() void {
+    // All .palette() colours change with the theme
+    Box().background(.palette(.background)).border(.thin(.palette(.tint))).children({
+        Text("Hello").font(16, 500, .palette(.text)).end();
+
+        // Theme toggle button
+        Button(Theme.toggleTheme, .{}).children({
+            Text(if (Theme.mode == .dark) "Light" else "Dark").end();
+        });
+    });
+}
 ```
 
 ### Theme Constants Pattern (for non-palette colors)
 
 ```zig
-pub const Theme = struct {
-    pub const text = Vapor.Types.Color.palette(.text_color);
-    pub const muted = Vapor.Types.Color.hex("#71717a");
-    pub const border_light = Vapor.Types.Color.hex("#3f3f46");
-    pub const accent = Vapor.Types.Color.hex("#6366f1");
-    pub const success = Vapor.Types.Color.hex("#10b981");
-    pub const warning = Vapor.Types.Color.hex("#F5590B");
-    pub const err = Vapor.Types.Color.hex("#ef4444");
+const Colors = struct {
+    const muted = Vapor.Types.Color.hex("#71717a");
+    const accent = Vapor.Types.Color.hex("#6366f1");
+    const success = Vapor.Types.Color.hex("#10b981");
+    const err = Vapor.Types.Color.hex("#ef4444");
 };
 
-// Usage
-Text("Error").font(14, 600, Theme.err).end();
+fn render() void {
+    Text("Error").font(14, 600, Colors.err).end();
+}
 ```
 
 ---
 
-## ICONS
+## ICONS AND FONTS
 
-Define type-safe icons in `config.zig`:
+### Icons
+
+Icons are letters of an icon font. Name the ones the app uses in `src/config.zig`. A new app loads bootstrap-icons in `template.html`, so the class of any of its icons works (`"bi bi-<name>"`, names on icons.getbootstrap.com):
 
 ```zig
+// src/config.zig
 pub const IconTokens = struct {
-    web: ?[]const u8 = null,
-    svg: ?[]const u8 = null,
+    web: ?[]const u8 = null,    // class of the icon font's stylesheet
+    svg: ?[]const u8 = null,    // not used
+    letter: ?[]const u8 = null, // letter in the font given to Vapor.setFonts
 
-    pub const list_task = IconTokens{ .web = "bi bi-view-list", .svg = "\u{f0e1}" };
-    pub const cloud_download_fill = IconTokens{ .web = "bi bi-cloud-download-fill", .svg = "\u{f0e2}" };
-    pub const plus = IconTokens{ .web = "bi bi-plus", .svg = "\u{f0fe}" };
-    pub const arrow_right = IconTokens{ .web = "bi bi-arrow-right", .svg = "\u{f0e9}" };
-    pub const search = IconTokens{ .web = "bi bi-search", .svg = "\u{f0e8}" };
-    pub const home = IconTokens{ .web = "bi bi-house", .svg = "\u{f0e3}" };
-    pub const cloud_moon = IconTokens{ .web = "bi bi-cloud-moon", .svg = "\u{f0e6}" };
-    pub const check = IconTokens{ .web = "bi bi-check", .svg = "\u{f0e7}" };
-    pub const command = IconTokens{ .web = "bi bi-command", .svg = "\u{f0eb}" };
+    pub const motherboard = IconTokens{ .web = "bi bi-motherboard" };
+    pub const search = IconTokens{ .web = "bi bi-search" };
+    pub const home = IconTokens{ .web = "bi bi-house" };
+    pub const plus = IconTokens{ .web = "bi bi-plus" };
+    pub const check = IconTokens{ .web = "bi bi-check" };
+    pub const chevron_down = IconTokens{ .web = "bi bi-chevron-down" };
+    pub const moon = IconTokens{ .web = "bi bi-moon" };
 };
 ```
 
@@ -2496,10 +2798,38 @@ Usage:
 ```zig
 Icon(.search).end();
 Icon(.home).font(20, 400, .palette(.tint)).end();
-Icon(.check).font(16, 300, .palette(.text_color)).margin(.all(8)).end();
+Icon(.check).font(16, 300, .palette(.text)).margin(.all(8)).end();
 ```
 
-Benefits: compile-time checked, IDE auto-completion, only used icons bundled, cross-platform (web + native SVG).
+An icon that is not in `IconTokens` is a compile error. Add it there before you use it.
+
+### Fonts
+
+`.fontFamily("Inter")` only works if the app loads that font. List the app's fonts once, in `init`, after `Vapor.init`, and put the files in `assets/`:
+
+```zig
+pub export fn init() void {
+    Vapor.init(.{});
+    Vapor.setFonts(.{
+        // For texts without a .fontFamily
+        .body = "Inter, sans-serif",
+        // The font of icons with a .letter
+        .icons = "bootstrap-icons",
+        .files = &.{
+            // A variable font has all its weights in one file
+            .{ .family = "Inter", .src = "/assets/fonts/Inter.woff2", .weight = 100, .max_weight = 900 },
+            .{ .family = "Barlow", .src = "/assets/fonts/Barlow-Bold.woff2", .weight = 700 },
+            .{ .family = "bootstrap-icons", .src = "/assets/fonts/bootstrap-icons.woff2" },
+        },
+    });
+    @import("routes/Page.zig").init();
+}
+```
+
+- `template.html` then needs no `@font-face`, Google Fonts or icon stylesheet.
+- With `.icons` set, give icons their letter in that font: `pub const search = IconTokens{ .letter = "\u{f52a}" };`. An icon with only a `.web` class still needs the stylesheet.
+- A browser loads a file when a text first uses it. To have one from the start, add `<link rel="preload" as="font" type="font/woff2" href="/assets/fonts/Inter.woff2" crossorigin>` to `template.html`.
+- A Mac window uses the same list, if the files are in `.files` of `addMacApp`.
 
 ---
 
@@ -2507,7 +2837,7 @@ Benefits: compile-time checked, IDE auto-completion, only used icons bundled, cr
 
 ### Core Concepts
 
-Animations are defined as compile-time constants, then `.build()` is called at runtime in `init()`. They are registered globally by name.
+Animations are defined as constants at file scope, then `.build()` is called at runtime in `init()`. They are registered globally by name.
 
 ```zig
 const Animation = Vapor.Animation;
@@ -2519,14 +2849,21 @@ const fadeIn = Animation.init("fadeIn")
     .easing(.easeOut)
     .fill(.forwards);
 
-// Build at runtime (MUST be in init, NOT at comptime)
-pub fn init() void {
+// Build at runtime, in init, after Vapor.init
+pub export fn init() void {
     Vapor.init(.{});
-    Vapor.Animation.new();   // creates the registry once; without it .build() does nothing
     fadeIn.build();
     Vapor.Page(.{ .route = "/" }, render, null);
 }
+
+fn render() void {
+    Box().animationEnter("fadeIn").children({
+        Text("Hello").end();
+    });
+}
 ```
+
+Do not call `Vapor.Animation.new()`: `Vapor.init` does it, and calling it again drops the animations built before.
 
 ### Basic Animations with .prop()
 
@@ -2554,7 +2891,7 @@ const bounce = Animation.init("bounce")
 
 ### Timing Controls
 
-```zig
+```text
 .duration(300)           // Duration in milliseconds
 .delay(200)              // Delay before starting
 .iterations(3)           // Play 3 times
@@ -2613,7 +2950,7 @@ Keyframe methods:
 
 ### Animation Presets
 
-```zig
+```text
 // Fade
 Animation.fadeIn("myFadeIn")
 Animation.fadeOut("myFadeOut")
@@ -2635,37 +2972,41 @@ Animation.zoomOut("zoomOut")
 // Continuous (infinite)
 Animation.spin("spinner")    // 360° rotation
 Animation.pulse("pulse")     // Subtle scale pulse
+```
 
-// Presets are customizable:
-_ = Animation.fadeIn("customFade").duration(800).easing(.easeOutCubic);
+A preset is an animation like any other: change it, and `.build()` it in `init()`:
+
+```zig
+const customFade = Vapor.Animation.fadeIn("customFade").duration(800).easing(.easeOutCubic);
+
+pub fn init() void {
+    customFade.build();
+}
 ```
 
 ### Applying Animations
 
-```zig
+```zig in:learn_via_llm-ui
 // Enter animation (plays when element enters DOM)
-Box().animationEnter("fadeIn").children({ ... });
+Box().animationEnter("fadeIn").children({ Text("In").end(); });
 
 // Exit animation (plays before element is removed)
-Box().animationExit("fadeOut").children({ ... });
+Box().animationExit("fadeOut").children({ Text("Out").end(); });
 
 // Both enter and exit
 Box()
     .animationEnter("slideIn")
     .animationExit("slideOut")
-    .children({ ... });
+    .children({ Text("In and out").end(); });
 
-// Currently running animation
-Text("Loading").animation(if (loading) "spin" else null).end();
-
-// Conditional animation
-if (is_winning) {
-    cell = cell.animation("win-pulse");
-}
+// Runs while the condition holds; null is no animation
+Text("Loading").animation(if (loading) "spinner" else null).end();
 
 // Hover animation
-Button(action, .{}).hover(.{ .animation = "pulse" }).children({ ... });
+Button(save, .{}).hover(.{ .animation = "pulse" }).children({ Text("Save").end(); });
 ```
+
+The names are those given to `Animation.init("...")` or a preset. A name that was never built shows nothing.
 
 ### Exit Animations
 
@@ -2675,6 +3016,8 @@ When an element with an exit animation is removed, Vapor automatically:
 3. Removes the element from the DOM
 
 ```zig
+const Animation = Vapor.Animation;
+var show_toast = false;
 const enter = Animation.init("toast-enter")
     .prop(.translateY, -20, 0)
     .prop(.opacity, 0, 1)
@@ -2685,7 +3028,10 @@ const exit = Animation.init("toast-exit")
     .prop(.scale, 1, 0.95)
     .duration(200).easing(.easeIn).fill(.forwards);
 
-fn init() void { enter.build(); exit.build(); } // after Vapor.Animation.new()
+pub fn init() void {
+    enter.build();
+    exit.build();
+}
 
 fn render() void {
     if (show_toast) {
@@ -2700,7 +3046,7 @@ fn render() void {
 
 Use transitions for smooth property changes on state updates. Use animations for complex sequences.
 
-```zig
+```zig in:learn_via_llm-ui
 // Transition — smooth sidebar expand/collapse. Width and padding must be NAMED:
 // .duration(ms) alone animates only the look (colours, opacity, transform...).
 Box()
@@ -2710,7 +3056,7 @@ Box()
         .duration = 100,
         .timing = .easeInOut,
     })
-    .children({ ... });
+    .children({ Text("Sidebar").end(); });
 ```
 
 ### Animatable Properties
@@ -2721,7 +3067,7 @@ Box()
 
 ### Best Practices
 
-1. Define animations as file-scope constants; call `Vapor.Animation.new()` once, then `.build()` in init
+1. Define animations as file-scope constants; `.build()` them in init, after `Vapor.init`
 2. Use meaningful names — they're global ("modalFadeIn" not "fade")
 3. Use `.fill(.forwards)` to keep final state
 4. Prefer transforms over layout properties (GPU-accelerated)
@@ -2733,7 +3079,16 @@ Box()
 
 ## VAPORIZE: FORMS FROM STRUCTS
 
-Define a struct → get a complete validated form with zero boilerplate.
+Define a struct → get a complete validated form with zero boilerplate. Vaporize is a package of its own. Add it with `zig fetch --save=vaporize "git+https://github.com/senet-toolbox/vaporize#zig-0.17"`, and in `build.zig` give it the app's vapor:
+
+```zig build in:learn_via_llm-build
+// build.zig — in a new app: in appFor, where vapor_module is made
+const vaporize_module = b.dependency("vaporize", .{ .target = target, .optimize = optimize }).module("vaporize");
+vaporize_module.addImport("vapor", vapor_module);
+// then add .{ .name = "vaporize", .module = vaporize_module } to the app's .imports
+```
+
+Its forms use theme tokens and icons a new app does not have; the compiler names the ones to add.
 
 ```zig
 const Vaporize = @import("vaporize");
@@ -2761,12 +3116,18 @@ fn render() void { form.render(); }
 | `[]const u8`         | TextField        |
 | `[]const []const u8` | TextArea         |
 | `i32`, `u32`, etc.   | Number TextField |
-| `bool`               | Checkbox         |
 | `enum`               | Radio buttons    |
+| `struct`             | A section with its fields |
+| `Vaporize.Condition(Form)` | A switch that shows or hides another field |
+
+`bool`, floats and arrays such as `[16]u8` get **no input**, without an error.
 
 ### Validation
 
 ```zig
+const Vaporize = @import("vaporize");
+const Validation = Vaporize.Validation;
+
 const Form = struct {
     username: []const u8 = "",
     email: []const u8 = "",
@@ -2782,36 +3143,52 @@ const Form = struct {
 };
 ```
 
-**Validation options:** `.field_type` (.email/.password/.telephone/.credit_card/.expiry/.cvv/.string), `.min`/`.max` (string length), `.min_value`/`.max_value` (numeric), `.required`, `.match` (`.target_field`), `.depends_on`, `.placeholder`, `.err`
+**Validation options:** `.field_type` (.string/.email/.password/.telephone/.number/.credit_card/.expiry/.cvv), `.min`/`.max` (string length), `.min_value`/`.max_value` (numeric), `.includes`/`.excludes` (text), `.required`, `.match` with `.target_field`, `.placeholder`, `.err`. `.pattern` and `.depends_on` exist but do nothing.
 
-**Type boundaries as validation:** `u6` holds 0–63. `[16]u8` limits to 16 characters.
+**Type boundaries as validation:** `u6` holds 0–63. To limit a text, use `.max = 16`.
 
 ### Custom Components, Nested Structs, Conditionals
 
 ```zig
-pub const __components = .{
-    .payment_method = PaymentMethodComponent,
-};
+const Vaporize = @import("vaporize");
 
-// Nested structs become form sections
-const Form = struct {
+const Order = struct {
+    // Nested structs become form sections
     account: struct { email: []const u8 = "", password: []const u8 = "" } = .{},
+
+    // Conditional fields: a switch that shows or hides the field it names
+    shipping_same: Vaporize.Condition(Order) = .{
+        .callback = sameAsBilling,
+        .target_field = "shipping",
+    },
     shipping: struct { address: []const u8 = "", city: []const u8 = "" } = .{},
+
+    // A component of your own for a field
+    payment_method: []const u8 = "",
+    pub const __components = .{ .payment_method = PaymentMethod };
 };
 
-// Conditional fields
-shipping_same: Vaporize.Condition(Form) = .{
-    .callback = sameAsBilling,
-    .target_field = "shipping",
-},
+fn sameAsBilling(order: *Order) void {
+    order.shipping = .{ .address = "", .city = "" };
+}
+
+fn PaymentMethod(order: *Order, err: ?Vaporize.ValidationError) void {
+    TextField(.string).bind(&order.payment_method).end();
+    if (err) |e| Text(e.message).end();
+}
 ```
 
 ### Form Submission
 
 ```zig
-var form: Vaporize.Form(Form) = .{ .on_submit = onSubmit };
-fn onSubmit(data: Form) void {
+const Vaporize = @import("vaporize");
+
+const Login = struct { email: []const u8 = "" };
+var form: Vaporize.Form(Login) = .{ .on_submit = onSubmit };
+
+fn onSubmit(data: Login) void {
     // data is your actual struct, fully typed and validated
+    std.log.info("{s}", .{data.email});
 }
 ```
 
@@ -2820,8 +3197,10 @@ fn onSubmit(data: Form) void {
 ## VAPORIZE: MARKDOWN TO UI
 
 ```zig
+const Vaporize = @import("vaporize");
+
 var vaporizer: Vaporize.Compiler = undefined;
-var markdown: Vaporize.MarkDown(.{}) = .{};
+var markdown: vaporizer.MarkDown(.{}) = .{}; // vaporizer.MarkDown, not Vaporize.MarkDown
 
 const content =
     \\# Main Heading
@@ -2835,21 +3214,33 @@ pub fn init() void {
     vaporizer = Vaporize.init(Vapor.arena(.persist), .{}) catch return;
     markdown.compile(content) catch return;
 }
-fn render() void { markdown.render(); }
+
+fn render() void {
+    markdown.render() catch return; // an error if it was not compiled
+}
 ```
 
 ### Embedding Components
 
 ```zig
+const Vaporize = @import("vaporize");
+
+var vaporizer: Vaporize.Compiler = undefined; // Vaporize.init(...) in init()
 var markdown: vaporizer.MarkDown(.{
     .{ .tag = "counter", .function = counter },
-    .{ .tag = "demo", .function = interactiveDemo },
 }) = .{};
 
-// In markdown text: @counter and @demo embed the components
+var count: u32 = 0;
+fn increment() void { count += 1; }
+
+fn counter() void {
+    Button(increment, .{}).children({ Text(count).end(); });
+}
+
+// In the markdown text, a line with @counter shows the component
 ```
 
-Share one vaporizer instance across files. Memory scales logarithmically.
+Share one vaporizer instance across files.
 
 ---
 
@@ -2884,6 +3275,7 @@ fn handleResponse(response: Vapor.Fetch.Result) void {
 
 ```zig
 var requesting: bool = false;
+var err_msg: ?[]const u8 = null;
 
 fn submitData() void {
     requesting = true;
@@ -2891,7 +3283,7 @@ fn submitData() void {
         .method = .POST,
         .use_credentials = true,                                // send cookies cross-origin
         .headers = .{ .content_type = "application/json" },
-        .body = json_string,
+        .body = "{\"name\":\"Ada\"}",
         .body_type = .json,
     }).handle(handleSubmitResponse, .{});
 }
@@ -2899,7 +3291,7 @@ fn submitData() void {
 fn handleSubmitResponse(response: Vapor.Fetch.Result) void {
     requesting = false;
     switch (response) {
-        .ok => { /* success */ },
+        .ok => err_msg = null,
         .err => |resp| { err_msg = resp.message; },
     }
 }
@@ -2907,36 +3299,39 @@ fn handleSubmitResponse(response: Vapor.Fetch.Result) void {
 
 ---
 
-## BINDED ELEMENTS
+## BOUND ELEMENTS
 
-Bind to DOM elements for programmatic access:
+Bind to DOM elements for programmatic access. An `Element` works once its element is on the page: use it in a mount hook or an event handler, not in `render()` itself.
 
 ```zig
 var box: Vapor.Element = .{};
 var search_field: Vapor.Element = .{};
+var query: []const u8 = "";
 
 fn mount() void {
     search_field.focus();  // Focus on mount
 }
 
 fn render() void {
-    Box().ref(&box).children({ /* ... */ });
-    TextField(.string).ref(&search_field).bind(&search_field.text).end();
+    Vapor.Hooks(.{ .mounted = mount })({
+        Box().ref(&box).children({
+            TextField(.string).ref(&search_field).bind(&query).end();
+        });
+    });
 }
 
 // Get bounds
-fn getPosition() void {
+fn logPosition() void {
     if (box.getBoundingClientRect()) |bounds| {
-        const x = bounds.left;
-        const y = bounds.top;
-        const w = bounds.width;
-        const h = bounds.height;
+        std.log.info("{d},{d} {d}x{d}", .{ bounds.left, bounds.top, bounds.width, bounds.height });
     }
 }
 
 // Scroll
-box.scrollToTop(100);
-box.scrollIntoView(.{ .block = .nearest });
+fn scroll() void {
+    box.scrollToTop(100);
+    box.scrollIntoView(.{ .block = .nearest });
+}
 ```
 
 ---
@@ -2955,34 +3350,31 @@ Vapor uses a virtual DOM with game-engine-style reconciliation:
 
 Applied to the DOM granularly. Access via:
 ```zig
-const dirty = Vapor.lib.dirty_nodes;
-const added = Vapor.lib.added_nodes;
-const removal_count = Vapor.Animation.removalCount();
+fn logChanges() void {
+    std.log.info("{d} changed, {d} added, {d} removed", .{
+        Vapor.lib.dirty_nodes.items.len,
+        Vapor.lib.added_nodes.items.len,
+        Vapor.Animation.removalCount(),
+    });
+}
 ```
 
-**Key difference from React:** Changing a parent's state doesn't re-render children. Only elements that *display* changed data are updated. Component-agnostic.
-
-**Performance:** 10,000 nodes reconciled in ~12ms on M1 MacBook Pro at 80FPS.
+**Key difference from React:** your page's whole `render()` runs on every update, and only the elements that come out different touch the DOM. There is no memoizing and no dependency list to maintain.
 
 ---
 
 ## PERFORMANCE
 
-| Metric                 | Vapor   | React   | Svelte  |
-|------------------------|---------|---------|---------|
-| Hello World bundle     | ~28kb   | ~130kb  | ~5kb    |
-| 1,000 rows create      | ~50ms   | ~60ms   | ~50ms   |
-| 10,000 rows create     | ~450ms  | ~544ms  | ~347ms  |
-| 1,000 rows update      | 2-3ms   | ~20ms   | ~17ms   |
-| 10,000 rows update     | 2-3ms   | ~94ms   | ~108ms  |
+Measured by vapor's authors on a page of 2,000 rows (20,000 elements), version 4.5.1:
 
-Vapor compacts styles at runtime, removes dead CSS. ~40x compression ratio for production apps.
+| Action                  | Time     |
+|-------------------------|----------|
+| Move or delete a row    | 15-17 ms |
+| Add 1,000 rows          | 59-66 ms |
 
-**Full Stack (Tether):**
-- Frontend (Vapor): 10k+ node updates at 60fps, ~20kb bundle
-- Backend (Reverb): 220k req/sec, HTTP/WebSocket, zero deps
-- Database (Canopy): SQL + RESP, in-memory hashmap perf
-- All from one `metal release` command.
+- The size of an app's wasm depends almost entirely on what it uses; icon sets and component libraries take most. Measure your own release build.
+- Give rows an `.id()`, so a moved row is moved and not rebuilt.
+- Long list? Render only the part on screen.
 
 ---
 
@@ -2990,26 +3382,29 @@ Vapor compacts styles at runtime, removes dead CSS. ~40x compression ratio for p
 
 ```
 my-app/
-├── src/
-│   ├── main.zig              # Entry: Vapor.init, routes, layouts
-│   ├── Theme.zig             # Theme color definitions
-│   ├── config.zig            # Icon tokens, app config
-│   ├── components/           # Reusable components (one per file)
-│   │   ├── Counter.zig
-│   │   ├── Navbar.zig
-│   │   └── Footer.zig
-│   └── routes/               # Page files (used with @src())
-│       ├── home/
-│       │   └── Page.zig      # → route "/"
-│       ├── about/
-│       │   └── Page.zig      # → route "/about"
-│       └── dashboard/
-│           ├── Page.zig       # → route "/dashboard"
-│           └── settings/
-│               └── Page.zig   # → route "/dashboard/settings"
-└── web/
-    └── index.html             # WASM bridge files
+├── build.zig                 # Packages, release and Mac app
+├── build.zig.zon             # Dependencies and their versions
+├── template.html             # The page the app runs in: title, fonts, body styles
+├── assets/                   # Served at /assets/...
+└── src/
+    ├── main.zig              # Entry: Vapor.init, themes, pages, layouts
+    ├── generator.zig         # Writes the prerendered pages
+    ├── Theme.zig             # Theme color definitions
+    ├── config.zig            # Icon tokens
+    ├── components/           # Reusable components (one per file)
+    │   ├── Counter.zig
+    │   └── Navbar.zig
+    └── routes/               # Page files
+        ├── Page.zig          # → "/"
+        ├── about/
+        │   └── Page.zig      # → "/about"
+        └── dashboard/
+            ├── Page.zig      # → "/dashboard"
+            └── settings/
+                └── Page.zig  # → "/dashboard/settings"
 ```
+
+Routes come from the folders when a page registers with `.src = @src()`. `zig-out/` and `release/` are made by builds: do not edit them.
 
 **Conventions:**
 - One component per file
@@ -3023,20 +3418,21 @@ my-app/
 ```zig
 const std = @import("std");
 const Vapor = @import("vapor");
-// ... imports ...
+const Stack = Vapor.Stack;
+const Text = Vapor.Text;
+const Button = Vapor.Button;
 
-// ============ THEME ============
-const Theme = struct { /* ... */ };
+const Task = struct { title: []const u8 };
 
 // ============ ANIMATIONS ============
-const fadeIn = Animation.init("fadeIn")...;
+const fadeIn = Vapor.Animation.fadeIn("taskFadeIn");
 
 // ============ STYLES ============
-const card_style = Vapor.Style{ /* ... */ };
+const card_style = Vapor.Style{ .padding = .all(16), .child_gap = 8 };
 
 // ============ STATE ============
-var counter: i32 = 0;
 var tasks: Vapor.Array(Task) = undefined;
+var show_help = false;
 
 // ============ INIT ============
 pub fn init() void {
@@ -3046,18 +3442,36 @@ pub fn init() void {
 }
 
 // ============ HANDLERS ============
-fn addTask() void { /* ... */ }
-fn deleteTask(index: usize) void { /* ... */ }
+fn addTask() void {
+    tasks.append(.{ .title = "New task" }) catch return;
+}
+fn deleteTask(index: usize) void {
+    _ = tasks.orderedRemove(index);
+}
+fn toggleHelp() void { show_help = !show_help; }
 
 // ============ UI HELPERS ============
-fn renderCard(task: Task) void { /* ... */ }
+fn renderCard(task: Task, index: usize) void {
+    Stack().style(&card_style).animationEnter("taskFadeIn").children({
+        Text(task.title).end();
+        Button(deleteTask, .{index}).children({ Text("Delete").end(); });
+    });
+}
 
 // ============ RENDER ============
 fn render() void {
     // Main UI
-    // ...
+    Button(addTask, .{}).children({ Text("Add").end(); });
+    Button(toggleHelp, .{}).children({ Text("Help").end(); });
+    for (tasks.items, 0..) |task, i| renderCard(task, i);
+
     // Overlays LAST
-    alert.render();
+    if (show_help) {
+        Stack().pos(.full(.fixed)).zIndex(999).background(.white).children({
+            Text("Help").end();
+            Button(toggleHelp, .{}).children({ Text("Close").end(); });
+        });
+    }
 }
 ```
 
@@ -3066,6 +3480,31 @@ fn render() void {
 ## TESTING YOUR APP
 
 `Vapor.testing.App` renders your pages natively inside `zig build test` — no browser — so tests can read what pages show and fire events at them. Elements are found by their `.id()`. After each event the page renders again, as in the browser; links, `Vapor.navigate` and `Vapor.back` are followed.
+
+```zig file:main.zig
+// src/main.zig
+const Vapor = @import("vapor");
+
+var count: u32 = 0;
+var name: []const u8 = "";
+fn increment() void { count += 1; }
+
+pub export fn init() void {
+    Vapor.init(.{});
+    Vapor.Page(.{ .route = "/" }, Home, null);
+    Vapor.Page(.{ .route = "/about" }, About, null);
+}
+
+fn Home() void {
+    Vapor.Text(count).id("count").end();
+    Vapor.Button(increment, .{}).id("increment").children({ Vapor.Text("+").end(); });
+    Vapor.TextField(.string).id("name").bind(&name).end();
+    Vapor.Text(name).id("greeting").end();
+    Vapor.Link(.{ .url = "/about" }).id("about-link").children({ Vapor.Text("About").end(); });
+}
+
+fn About() void { Vapor.Text("About").end(); }
+```
 
 ```zig
 const std = @import("std");
@@ -3082,14 +3521,14 @@ test "the counter counts" {
     try app.expectText("count", "1");
 
     try app.input("name", "Ziggy");      // fires the field's input event
-    try app.fire("editor", .keydown, .{ .key = "Enter", .ctrl = true });
+    try app.expectText("greeting", "Ziggy");
 
     try app.click("about-link");
     try std.testing.expectEqualStrings("/about", app.path());
 }
 ```
 
-- Also: `app.text(id)`, `app.exists(id)`, `app.find(id)` (walk the tree), `app.html(allocator)` (the page as HTML, for snapshots), `app.rerender()`.
+- Also: `app.fire(id, .keydown, .{ .key = "Enter", .ctrl = true })`, `app.text(id)`, `app.exists(id)`, `app.find(id)` (walk the tree), `app.html(allocator)` (the page as HTML, for snapshots), `app.rerender()`.
 - The test module needs `link_libc = true`.
 - Not simulated (need a browser): layout, CSS, `fetch`, timers, and the DOM hooks `onMount`, `onDestroy`, `onLayout`.
 - Unknown paths render the built-in not-found page, whose elements have ids (`vapor-not-found`, `vapor-not-found-back`, `vapor-not-found-home`, ...).
@@ -3106,21 +3545,29 @@ test "the counter counts" {
 | `for (items) \|_, i\|` | Use `for (items, 0..) \|item, i\|` — need `0..` for index |
 | `.frame` data in `.persist` array | Match arena lifetimes — both must be `.persist` |
 | Using `Box()` for vertical lists | Use `Stack()` — Box is ROW (horizontal) by default |
-| Building animation at comptime / animations do nothing | Call `Vapor.Animation.new()` once, then `.build()` inside `init()` at runtime |
+| Animations do nothing | `.build()` each inside `init()`, after `Vapor.init`; attach it by the same name. Never call `Vapor.Animation.new()` |
 | Forgetting `.end()` on leaf elements | Always terminate Text, Image, TextField, Icon, etc. |
 | Mount logic in `render()` | Use `Vapor.Hooks(.{ .mounted = fn })({})` |
 | Wrong event handler signature | `Button(fn, .{a})`→`fn(A) void` (no event); `.onEvent(.e, fn, .{a})`→`fn(A, *Event) void` |
 | `.onEvent(.click, fn)` / `.onChange(fn)` | Pass the args tuple: `.onEvent(.click, fn, .{})`, `.onChange(fn, .{})` |
 | onClick on Box | Use `.onEvent(.click, fn, .{})` — `onClick` doesn't exist |
+| A `Form`'s, `.scroll` or `.pointermove` handler changes state, but the page does not | Call `Vapor.cycle()` at the end of it |
 | onChange on Box | It listens for the DOM `input` event: use it on TextField/TextArea |
 | `.background(.{ .color = c })` | `.background(c)` — background and text colour both take a plain `Color` |
 | `.rgba(255, 0, 0, 255)` | Alpha is 0.0–1.0: `.rgba(255, 0, 0, 1.0)` or `.rgb(255, 0, 0)` |
-| `.interaction(...)`, `Interactive.focus` | Removed in 3.9 — use `.hover(...)` and `.focusVisible(...)` / `.focusRing(c)` |
-| `.width(.percent(100)).maxWidth(.px(800))` | width, minWidth and maxWidth share ONE slot (last call wins; same for heights). Use `.width(.px(800)).inlineStyle("max-width: 100%", .{})` |
-| Same `.class("card")` on elements with different sizes/colours | A named class is one CSS rule, written by the first element that uses it — the others silently get its styles. Share a class name only between identically styled elements |
+| `.interaction(...)`, `Interactive.focus` | They do not exist — use `.hover(...)` and `.focusVisible(...)` / `.focusRing(c)` |
+| `.visual = .{ .shadow = ... }` or `.hover(.{ .shadow = ... })` shows nothing | The field is `.new_shadow`; only the chained call is `.shadow(...)` |
+| `.padding(...)` or `.pl(...)` before `.style(&s)` | Put `.style(&s)` first: the calls after it override it, and `.pl` keeps the style's other sides |
+| `style.merge(.{ .visual = ... })` loses the border and font | `merge` and `extend` replace the whole `.visual`. Repeat what should stay, or chain calls |
+| `.palette(...)` shows no colour | Register the themes with `Vapor.setGlobalStyleVariables` in `init`; a new app does not |
+| `.palette(.primary)`, `Icon(.close)` do not compile | A new app has only `.text`, `.background`, `.tint` and the icon `.motherboard`. Add yours in `Theme.zig` and `config.zig` |
+| `.hover(...)`, `.maxWidth(...)` or `.hideOn(...)` on a `TextField` | It does not have them. Put it in a `Box` that does |
+| `.fontFamily("Inter")` shows another font | The app has to load it: `Vapor.setFonts` |
+| `.columns(3)` does nothing | Give each child `.width(.percent(33))`, and the parent `.wrap(.wrap)` |
+| `/* comment */`, `a ? b : c`, `x ** 3` | Not in Zig 0.17: use `//`, `if (a) b else c`, `@splat` |
 | Tabs/steps switching content in one place look glitchy or animate old sizes | Give each branch's root its own `.id(...)` so its content is built fresh |
 | Expecting `.duration(200)` to animate width/height/padding | `.duration` animates only the look; name them: `.transition(.{ .properties = &.{ .look, .layout }, .duration = 200 })` |
-| `.transition(...)` then `.duration(ms)` | `.duration` replaces the whole transition — use one or the other |
+| `metal create vapor app`, `metal release` | The framework comes first: `metal vapor create app`, `metal vapor release` |
 | Two `.responsive(.mobile, ...)` calls | The second replaces the first — put all mobile overrides in one call |
 | `if (Vapor.isMobile())` for layout | The static generator always answers false; use `.hideOn`/`.showOn`/`.responsive` (CSS) |
 | Comparing `Vapor.currentPath()` with a trailing-slash route | `currentPath()` never ends in `/` (except `"/"`); register and compare routes without it |
@@ -3133,18 +3580,42 @@ test "the counter counts" {
 
 ## DOM UTILITIES
 
-```zig
+```zig in:learn_via_llm-ui
 Vapor.alert("Say {s}", .{"Hi"});
 Vapor.scrollIntoView(element_id, .{ .block = .nearest });
-if (Vapor.getComponentBounds(element_id)) |bounds| { /* ... */ }
+if (Vapor.getComponentBounds(element_id)) |bounds| std.log.info("{d}", .{bounds.width});
 const heading_ids = Vapor.queryComponentIds(.Heading) catch &.{};
 Vapor.navigate("/path");
 Vapor.FileReader.downloadFile("data.json", content, .@"application/json");
-Vapor.fmtln("Count: {d}", .{counter});  // frame-scoped formatted string
+const label = Vapor.fmtln("Count: {d}", .{counter});  // frame-scoped formatted string
 Vapor.timeout("hide-toast", 3000, hideToast, .{});   // fn() once after 3s; same name replaces a pending one
 Vapor.lib.cancelTimeout("hide-toast");
+Vapor.lib.loopInterval("clock", 1000, callback, .{}); // fn() every second; start it once, in init()
 Vapor.Clipboard.copy("text");
 ```
+
+### Storage
+
+```zig
+fn remember() void {
+    Vapor.store("volume", @as(u32, 80));  // localStorage: a string, number, bool or enum
+    Vapor.setCookie("seen=yes; Path=/; SameSite=Lax");
+}
+
+pub fn init() void {
+    const volume = Vapor.load(u32, "volume") orelse 50; // null if missing or not a u32
+    const seen = Vapor.getCookie("seen") != null;
+    std.log.info("{d} {}", .{ volume, seen });
+}
+```
+
+The key `"theme"` is taken: it holds the visitor's light or dark choice.
+
+### More Modules
+
+- `Vapor.Browser` — canvas, audio, geolocation, IndexedDB, websockets, notifications and other browser APIs
+- `keystone`, a module of the vapor package — sign-in with Google, GitHub, Apple or Azure; needs a backend. In `build.zig`: `exe.root_module.addImport("keystone", vapor_dep.module("keystone"));`
+- `opaque-ui`, a package — ready-made components such as `Toast`, `Tabs`, `Select`, `Sheet`, `DatePicker` and `Table`. Call `Opaque.new()` in `init()`. It needs more theme tokens and icons than a new app has; the compiler names them
 
 ---
 
@@ -3211,7 +3682,7 @@ const container_style = Vapor.Style{
     .visual = .{
         .background = .white,
         .border = .round(.hex("#e2e8f0"), .all(12)),
-        .shadow = .card(.hex("#00000011")),
+        .new_shadow = .card(.hex("#00000011")),
     },
 };
 
@@ -3317,8 +3788,6 @@ const Stack = Vapor.Stack;
 const Box = Vapor.Box;
 const Text = Vapor.Text;
 const Button = Vapor.Button;
-const Icon = Vapor.Icon;
-const Center = Vapor.Center;
 
 // ============ NAV ITEMS ============
 const NavItem = enum {
@@ -3398,7 +3867,7 @@ fn renderSidebar() void {
         .padding(.all(10))
         .spacing(4)
         .background(.palette(.background))
-        .border(.right(1, .palette(.border_color)))
+        .border(.right(1, .hex("#d4d4d8")))
         .transition(.{
             .properties = &.{ .width, .opacity, .padding },
             .duration = 100,
@@ -3422,23 +3891,22 @@ fn renderSidebar() void {
                 .duration(150)
                 .background(if (active) .palette(.tint) else .transparent)
                 .hover(.{
-                    .background = if (active) .palette(.tint) else .palette(.highlight_color),
+                    .background = if (active) .palette(.tint) else .transparentize(.palette(.tint), 0.15),
                 })
                 .children({
 
-                if (sidebar_expanded) {
-                    Text(nav.label())
-                        .font(14, if (active) 600 else 400,
-                            if (active) .white else .palette(.text_color))
-                        .end();
-                }
+                // Collapsed, the button shows the first letter
+                Text(if (sidebar_expanded) nav.label() else nav.label()[0..1])
+                    .font(14, if (active) 600 else 400,
+                        if (active) .palette(.background) else .palette(.text))
+                    .end();
             });
         }
     });
 }
 
 fn renderOverview() void {
-    Text("Dashboard Overview").font(28, 700, .palette(.text_color)).end();
+    Text("Dashboard Overview").font(28, 700, .palette(.text)).end();
 
     // Summary cards (horizontal row)
     Box().width(.percent(100)).spacing(16).children({
@@ -3453,10 +3921,10 @@ fn summaryCard(title: []const u8, value: []const u8) void {
         .width(.expand)
         .padding(.all(16))
         .spacing(8)
-        .border(.thin(.palette(.border_color)))
+        .border(.thin(.hex("#d4d4d8")))
         .children({
-        Text(title).font(14, 300, .palette(.text_secondary)).end();
-        Text(value).font(28, 600, .palette(.text_color)).end();
+        Text(title).font(14, 300, .hex("#71717a")).end();
+        Text(value).font(28, 600, .palette(.text)).end();
     });
 }
 ```
@@ -3477,43 +3945,42 @@ fn render() void {
             .background(.palette(.tint))
             .border(.round(.transparent, .all(8)))
             .pointer()
-            .children({ Text("Open Modal").font(16, 600, .white).end(); });
+            .children({ Text("Open Modal").font(16, 600, .palette(.background)).end(); });
     });
 
     // Modal overlay — rendered LAST for correct z-order
     if (show_modal) {
-        // Backdrop
-        Box()
+        Center()
             .pos(.full(.fixed))
             .zIndex(999)
             .background(.transparentize(.black, 0.5))
             .children({
-                Button(closeModal, .{}).size(.full).end();
-            });
+                // Fills the overlay: a click beside the modal closes it
+                Button(closeModal, .{}).pos(.full(.absolute)).ariaLabel("Close").end();
 
-        // Modal content
-        Center()
-            .pos(.full(.fixed))
-            .zIndex(1000)
-            .children({
+                // .pos(.relative) puts the modal above that button
                 Stack()
+                    .role(.dialog)
+                    .ariaLabel("Modal Title")
+                    .pos(.relative)
                     .width(.px(400))
+                    .maxWidth(.percent(90))
                     .padding(.all(24))
                     .spacing(16)
                     .background(.palette(.background))
-                    .border(.round(.palette(.border_color), .all(12)))
+                    .border(.round(.hex("#d4d4d8"), .all(12)))
                     .shadow(.card(.hex("#00000022")))
                     .children({
-                        Text("Modal Title").font(20, 600, .palette(.text_color)).end();
+                        Text("Modal Title").font(20, 600, .palette(.text)).end();
                         Text("This is the modal content. You can put anything here.")
-                            .font(14, 400, .palette(.text_color)).end();
+                            .font(14, 400, .palette(.text)).end();
                         Box().layout(.right_center).children({
                             Button(closeModal, .{})
                                 .padding(.xy(20, 10))
                                 .background(.palette(.tint))
                                 .border(.round(.transparent, .all(8)))
                                 .pointer()
-                                .children({ Text("Close").font(14, 600, .white).end(); });
+                                .children({ Text("Close").font(14, 600, .palette(.background)).end(); });
                         });
                     });
             });
@@ -3620,7 +4087,7 @@ fn render() void {
 ```
 
 ### Example 5: Dropdown / Select
-
+The arrow is a text character, so the example needs no icon. With `chevron_down` in `config.zig`, use `Icon(.chevron_down)`.
 ```zig
 var show_dropdown: bool = false;
 var selected_option: ?[]const u8 = null;
@@ -3641,11 +4108,11 @@ fn render() void {
             .width(.px(200))
             .padding(.xy(12, 10))
             .layout(.x_between_center)
-            .border(.round(.palette(.border_color), .all(8)))
+            .border(.round(.hex("#d4d4d8"), .all(8)))
             .pointer()
             .children({
-                Text(selected_option orelse "Select...").font(14, 400, .palette(.text_color)).end();
-                Icon(.chevron_down).font(12, 400, .palette(.text_color)).end();
+                Text(selected_option orelse "Select...").font(14, 400, .palette(.text)).end();
+                Text(if (show_dropdown) "▲" else "▼").font(10, 400, .palette(.text)).end();
             });
 
         // Dropdown menu
@@ -3655,7 +4122,7 @@ fn render() void {
                 .zIndex(100)
                 .width(.px(200))
                 .background(.palette(.background))
-                .border(.round(.palette(.border_color), .all(8)))
+                .border(.round(.hex("#d4d4d8"), .all(8)))
                 .shadow(.card(.transparentize(.black, 0.1)))
                 .children({
                 for (options) |option| {
@@ -3666,10 +4133,10 @@ fn render() void {
                         .padding(.xy(12, 8))
                         .pointer()
                         .background(if (is_selected) .palette(.tint) else .transparent)
-                        .hover(.{ .background = if (is_selected) .palette(.tint) else .palette(.highlight_color) })
+                        .hover(.{ .background = if (is_selected) .palette(.tint) else .transparentize(.palette(.tint), 0.15) })
                         .children({
                             Text(option).font(14, 400,
-                                if (is_selected) .white else .palette(.text_color)).end();
+                                if (is_selected) .palette(.background) else .palette(.text)).end();
                         });
                 }
             });
@@ -3681,23 +4148,32 @@ fn render() void {
 ### Example 6: Loading / Error / Content Pattern
 
 ```zig
+const User = struct { id: u32, name: []const u8 };
+
 var loading: bool = false;
 var err_msg: ?[]const u8 = null;
-var data: ?[]const DataItem = null;
+var users: []const User = &.{};
 
-fn fetchData() void {
+fn fetchUsers() void {
     loading = true;
     err_msg = null;
-    Vapor.fetch("http://localhost:8080/api/data", .{
-        .method = .GET,
-    }).handle(handleResponse, .{});
+    Vapor.fetch("http://localhost:8080/api/users", .{}).handle(handleResponse, .{});
 }
 
 fn handleResponse(response: Vapor.Fetch.Result) void {
     loading = false;
     switch (response) {
-        .ok => |resp| { _ = resp; /* parse resp.body into data */ },
-        .err => |resp| { err_msg = resp.message; },
+        .ok => |resp| {
+            // Parsed into .persist memory, which outlives the response
+            users = std.json.parseFromSliceLeaky([]const User, Vapor.arena(.persist), resp.body, .{
+                .ignore_unknown_fields = true,
+                .allocate = .alloc_always,
+            }) catch {
+                err_msg = "The server sent something else";
+                return;
+            };
+        },
+        .err => |resp| err_msg = resp.message,
     }
 }
 
@@ -3705,21 +4181,21 @@ fn render() void {
     Stack().width(.percent(100)).height(.percent(100)).children({
         if (loading) {
             Center().width(.percent(100)).height(.percent(100)).children({
-                Text("Loading...").font(16, 400, .palette(.text_color)).end();
+                Text("Loading...").font(16, 400, .palette(.text)).end();
             });
         } else if (err_msg) |err| {
             Stack().padding(.all(16)).spacing(8).children({
                 Text("Error").font(16, 600, .hex("#e53e3e")).end();
                 Text(err).font(14, 400, .hex("#e53e3e")).end();
-                Button(fetchData, .{}).children({ Text("Retry").end(); });
+                Button(fetchUsers, .{}).children({ Text("Retry").end(); });
             });
         } else {
-            renderContent();
+            for (users) |user| Text(user.name).end();
         }
     });
 
     // Mount hook to fetch on first load
-    Vapor.Hooks(.{ .mounted = fetchData })({});
+    Vapor.Hooks(.{ .mounted = fetchUsers })({});
 }
 ```
 
@@ -3767,8 +4243,12 @@ fn StatusBadge(status: Status) void {
 }
 
 // Usage
-StatusBadge(.healthy);
-StatusBadge(.degraded);
+fn render() void {
+    Box().spacing(8).children({
+        StatusBadge(.healthy);
+        StatusBadge(.degraded);
+    });
+}
 ```
 
 ### Example 8: Confirmation Dialog Pattern
@@ -3780,8 +4260,14 @@ var pending: Action = .none;
 fn askDelete() void { pending = .delete; }
 fn askBan() void { pending = .ban; }
 fn cancel() void { pending = .none; }
-fn confirmDelete() void { /* do delete */ pending = .none; }
-fn confirmBan() void { /* do ban */ pending = .none; }
+fn confirmDelete() void {
+    std.log.info("deleted", .{});
+    pending = .none;
+}
+fn confirmBan() void {
+    std.log.info("banned", .{});
+    pending = .none;
+}
 
 fn render() void {
     switch (pending) {
@@ -3798,18 +4284,18 @@ fn render() void {
 
 fn confirmDialog(title: []const u8, message: []const u8, on_confirm: anytype) void {
     Stack().spacing(12).padding(.all(16))
-        .border(.thin(.palette(.border_color)))
+        .border(.thin(.hex("#d4d4d8")))
         .radius(.all(6))
         .children({
-        Text(title).font(16, 600, .palette(.text_color)).end();
-        Text(message).font(14, 400, .palette(.text_color)).end();
+        Text(title).font(16, 600, .palette(.text)).end();
+        Text(message).font(14, 400, .palette(.text)).end();
         Box().spacing(8).mt(4).children({
             Button(on_confirm, .{}).padding(.xy(16, 0)).height(.px(34)).layout(.center)
                 .background(.hex("#DC2626")).radius(.all(4)).pointer()
                 .children({ Text("Confirm").font(14, 500, .white).end(); });
             Button(cancel, .{}).padding(.xy(16, 0)).height(.px(34)).layout(.center)
-                .border(.thin(.palette(.border_color))).radius(.all(4)).pointer()
-                .children({ Text("Cancel").font(14, 500, .palette(.text_color)).end(); });
+                .border(.thin(.hex("#d4d4d8"))).radius(.all(4)).pointer()
+                .children({ Text("Cancel").font(14, 500, .palette(.text)).end(); });
         });
     });
 }

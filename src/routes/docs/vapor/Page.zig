@@ -1,6 +1,6 @@
 const std = @import("std");
 const Vapor = @import("vapor");
-const Signal = Vapor.Signal;
+const prepare = @import("../../../components/Document.zig").prepare;
 const Style = Vapor.Style;
 const Row = Vapor.Row;
 const Text = Vapor.Text;
@@ -16,6 +16,7 @@ const Vaporize = @import("vaporize");
 const Icon = Vapor.Icon;
 const Content = @import("../../../components/Content.zig");
 const DocNavBar = @import("../../../components/DocNavbar.zig");
+const Footer = @import("Footer.zig");
 const Page = Vapor.Page;
 const Custom = @import("../../../components/Custom.zig");
 const root = @import("../../../main.zig");
@@ -53,7 +54,7 @@ fn handlePage(resp: Vapor.Fetch.Result) void {
         .ok => |data| {
             content.content_text = data.body;
             vapor_page = data.body;
-            markdown.compile(vapor_page) catch |err| {
+            markdown.compile(prepare(vapor_page)) catch |err| {
                 Vapor.print(.err, "Failed to compile markdown: {any}", .{err});
                 return;
             };
@@ -87,39 +88,6 @@ const description =
     \\platforms—from web browsers to iOS and macOS apps. Unlike black-box solutions, Vapor gives you direct access to the 
     \\rendering pipeline, so you can customize and optimize the engine for your exact use case.
 ;
-
-const Route = struct {
-    title: []const u8,
-    path: []const u8,
-};
-
-const routes = [_]Route{
-    .{ .title = "Introduction", .path = "/docs/vapor/concepts/introduction" },
-    .{ .title = "Basics", .path = "/docs/vapor/concepts/basics" },
-    .{ .title = "Project Structure", .path = "/docs/vapor/concepts/routing" },
-    .{ .title = "Routing", .path = "/docs/vapor/concepts/routing" },
-    .{ .title = "Reactivity", .path = "/docs/vapor/concepts/reactivity" },
-    .{ .title = "Styling", .path = "/docs/vapor/concepts/styling" },
-    .{ .title = "Kit", .path = "/docs/vapor/concepts/kit" },
-    .{ .title = "Events & Handlers", .path = "/docs/vapor/concepts/events" },
-    .{ .title = "Lifecycle Hooks", .path = "/docs/vapor/concepts/hooks" },
-    .{ .title = "JS Libs", .path = "/docs/vapor/concepts/jslibs" },
-    .{ .title = "Wasm Bridge", .path = "/docs/vapor/concepts/wasm-bridge" },
-    .{ .title = "KeyStone", .path = "/docs/vapor/concepts/keystone" },
-    .{ .title = "Gotchas", .path = "/docs/vapor/concepts/gotchas" },
-    .{ .title = "Tutorials", .path = "/docs/vapor/concepts/tutorials" },
-    .{ .title = "Metal", .path = "/docs/vapor/concepts/metal" },
-};
-
-var last_time: i64 = 0;
-pub fn throttle() bool {
-    const current_time = std.time.milliTimestamp();
-    if (current_time - last_time < 60) {
-        return true;
-    }
-    last_time = current_time;
-    return false;
-}
 
 var menu: bool = false;
 fn openMenu() void {
@@ -304,6 +272,7 @@ pub fn render() void {
                     } else {
                         Vapor.Null();
                     }
+                    Footer.render();
                 });
             });
         });

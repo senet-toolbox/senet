@@ -1,7 +1,6 @@
 const std = @import("std");
 const Vapor = @import("vapor");
 const Types = Vapor.Types;
-const Signal = Vapor.Signal;
 const Kit = Vapor.Kit;
 const println = Vapor.println;
 const Binded = Vapor.Element;
@@ -46,17 +45,20 @@ var current_doc: usize = 0;
 
 const Docs = struct {
     title: []const u8,
+    link: []const u8,
     items: []const MenuItem,
 };
 
-var current_docs: []const Docs = &.{
+pub const docs: []const Docs = &.{
     .{
         .title = "Vapor",
+        .link = "/docs/vapor",
         .items = menu_items,
     },
     .{
         .title = "Reverb",
-        .items = &.{},
+        .link = "/docs/reverb",
+        .items = @import("../routes/docs/reverb/menu.zig").menu_items,
     },
 };
 pub const menu_items: []const MenuItem = &.{
@@ -85,7 +87,9 @@ pub const menu_items: []const MenuItem = &.{
         .id = "Ask an LLM",
         .title = "Learn via LLM",
         .link = "/docs/vapor/concepts/ask-an-llm",
-        .sections = &.{},
+        .sections = &.{
+            &.{ .title = "Ask an LLM", .link = "ask-an-llm" },
+        },
         .icon = .robot, // Keep as is - perfect for home
         .tags = &.{
             Tag{
@@ -103,10 +107,10 @@ pub const menu_items: []const MenuItem = &.{
         .icon = .fire, // Keep as is - perfect for home
         .tags = &.{
             Tag{
-                .keywords = &.{ "started", "installation", "vapor", "immediate", "create app", "vapor create app" },
+                .keywords = &.{ "started", "installation", "vapor", "immediate", "create app", "metal", "zvm" },
                 .sub_title = "Create an App",
-                .url = "/docs/vapor/concepts/justletmebuild/#create-command",
-                .description = "Use vapor to create and run an applic...",
+                .url = "/docs/vapor/concepts/justletmebuild",
+                .description = "Use metal to create and run an app.",
             },
         },
     },
@@ -124,14 +128,8 @@ pub const menu_items: []const MenuItem = &.{
             Tag{
                 .keywords = &.{ "basics", "learning", "vapor", "docs", "reconciler", "rendering" },
                 .sub_title = "Vapor Basics",
-                .url = "/docs/vapor/concepts/basics/#introduction",
+                .url = "/docs/vapor/concepts/basics/#basics",
                 .description = "Introduction to Vapor, and how to use it...",
-            },
-            Tag{
-                .keywords = &.{ "reconciler", "rendering", "rerender" },
-                .sub_title = "How rendering works",
-                .url = "/docs/vapor/concepts/basics/#reconciler",
-                .description = "How the reconciler and rendering of vapor wor...",
             },
         },
     },
@@ -153,6 +151,9 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Global Components", .link = "global-components" },
             &.{ .title = "Instance Components", .link = "instance-components" },
             &.{ .title = "Function Components", .link = "function-components" },
+            &.{ .title = "Passing Props", .link = "passing-props" },
+            &.{ .title = "Engine", .link = "engine" },
+            &.{ .title = "Performance", .link = "performance" },
         },
     },
 
@@ -192,22 +193,25 @@ pub const menu_items: []const MenuItem = &.{
         .link = "/docs/vapor/concepts/project",
         .sections = &.{
             &.{ .title = "Project Structure", .link = "project-structure" },
+            &.{ .title = "Adding Pages", .link = "adding-pages" },
+            &.{ .title = "Working on It", .link = "working-on-it" },
             &.{ .title = "Testing Your App", .link = "testing" },
             &.{ .title = "Releasing", .link = "releasing" },
+            &.{ .title = "A Mac App", .link = "other-systems" },
         },
         .icon = .diagram_3,
         .tags = &.{
             Tag{
-                .keywords = &.{"routing"},
-                .sub_title = "Routes Directory",
-                .url = "/docs/vapor/concepts/project/#routes-directory",
-                .description = "Routes Directory...",
+                .keywords = &.{ "test", "tests", "testing", "zig build test" },
+                .sub_title = "Testing Your App",
+                .url = "/docs/vapor/concepts/project/#testing",
+                .description = "Run your pages in zig build test, without a browser.",
             },
             Tag{
-                .keywords = &.{"web"},
-                .sub_title = "Web Directory",
-                .url = "/docs/vapor/concepts/project/#web-directory",
-                .description = "Web Directory...",
+                .keywords = &.{ "update", "upgrade", "assets", "template.html", "build.zig" },
+                .sub_title = "Working on an App",
+                .url = "/docs/vapor/concepts/project/#working-on-it",
+                .description = "Run, rebuild, and update an app.",
             },
         },
     },
@@ -220,6 +224,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Routing", .link = "routing" },
             &.{ .title = "Page()", .link = "page-sample" },
             &.{ .title = "Dynamic Routes", .link = "dynamic-routes" },
+            &.{ .title = "Layouts", .link = "shared-layouts" },
             &.{ .title = "Moving Between Pages", .link = "navigation" },
             &.{ .title = "History and Scrolling", .link = "history-scrolling" },
             &.{ .title = "Not Found and /error", .link = "not-found" },
@@ -228,7 +233,7 @@ pub const menu_items: []const MenuItem = &.{
         .tags = &.{
             Tag{
                 .keywords = &.{ "dynamic", "routes", "dynamic routes" },
-                .sub_title = "Dynamci Routes",
+                .sub_title = "Dynamic Routes",
                 .url = "/docs/vapor/concepts/routing/#dynamic-routes",
                 .description = "Dynamic Routes...",
             },
@@ -247,14 +252,24 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Builder functions", .link = "builder-functions" },
             &.{ .title = "Builder patterns", .link = "builder-patterns" },
             &.{ .title = "Style", .link = "style-struct" },
+            &.{ .title = ".inlineStyle(fmt, .{})", .link = "inline-style" },
             &.{ .title = "Taking it further", .link = "taking-it-even-further" },
             &.{ .title = "Structs powerful!", .link = "structs-are-insanely-powerful" },
             &.{ .title = "Code Block", .link = "code-block" },
+            &.{ .title = "Your own CSS classes", .link = "class-order" },
             &.{ .title = "Hover and Focus", .link = "hover-and-focus" },
             &.{ .title = "Screen Sizes", .link = "screen-sizes" },
             &.{ .title = "Other Attributes", .link = "attributes" },
         },
         .icon = .paint_bucket, // Circular arrows for reactive updates
+        .tags = &.{
+            Tag{
+                .keywords = &.{ "class", "css", "style sheet", "tailwind", "style" },
+                .sub_title = "Style Sheets and .class",
+                .url = "/docs/vapor/concepts/styling/#class-order",
+                .description = "Your own classes, next to Vapor's styles.",
+            },
+        },
     },
 
     MenuItem{
@@ -263,26 +278,14 @@ pub const menu_items: []const MenuItem = &.{
         .link = "/docs/vapor/concepts/reactivity",
         .sections = &.{
             &.{ .title = "Reactivity", .link = "reactivity" },
-            // &.{ .title = "UI as reactivity", .link = "ui-as-reactivity" },
             &.{ .title = "State Persists", .link = "state-persists" },
             &.{ .title = "One Rule", .link = "one-rule" },
             &.{ .title = "Using cycle()", .link = "using-cycle" },
+            &.{ .title = "Timers", .link = "timers" },
             &.{ .title = "Its just Zig", .link = "its-just-zig" },
-            &.{ .title = "Modes", .link = "modes" },
-            &.{ .title = "Atomic Mode", .link = "atomic-mode" },
-            &.{ .title = "Immediate Mode", .link = "immediate-mode" },
-            &.{ .title = "Static Mode", .link = "static-mode" },
             &.{ .title = "Performance", .link = "performance" },
         },
         .icon = .arrow_repeat, // Circular arrows for reactive updates
-        .tags = &.{
-            Tag{
-                .keywords = &.{ "ui to code", "ui reactivity" },
-                .sub_title = "UI to Code",
-                .url = "/docs/vapor/concepts/reactivity/#ui-to-code",
-                .description = "Going from UI to Code...",
-            },
-        },
     },
 
     MenuItem{
@@ -301,6 +304,7 @@ pub const menu_items: []const MenuItem = &.{
         .sections = &.{
             &.{ .title = "Common Patterns", .link = "common-patterns" },
             &.{ .title = "Form Handling & User Input", .link = "form-handling" },
+            &.{ .title = "Forms", .link = "forms" },
             &.{ .title = "Keyboard Events in Forms", .link = "keyboard-events-in-forms" },
             &.{ .title = "Todo List Example", .link = "todo-list-example" },
         },
@@ -324,7 +328,11 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "String Slices Are References, Not Copies", .link = "string-slice-gotcha" },
             &.{ .title = "Event Handler Signatures", .link = "event-handler-gotcha" },
             &.{ .title = "State Inside Render Functions", .link = "state-in-render-gotcha" },
-            &.{ .title = "Width Limits Share a Slot", .link = "width-slot-gotcha" },
+            &.{ .title = "Moving Elements Need an .id()", .link = "moving-elements-gotcha" },
+            &.{ .title = "Size Limits Take Only .px and .percent", .link = "size-limits-gotcha" },
+            &.{ .title = "Which Style Wins", .link = "class-order-gotcha" },
+            &.{ .title = "Lifecycle Callbacks Don't Rerender", .link = "lifecycle-gotcha" },
+            &.{ .title = "Router Hooks Ignore Paths With a -", .link = "hook-path-gotcha" },
             &.{ .title = "Duration Doesn't Animate Size", .link = "duration-size-gotcha" },
             &.{ .title = "isMobile() When Prerendered", .link = "is-mobile-gotcha" },
         },
@@ -336,10 +344,58 @@ pub const menu_items: []const MenuItem = &.{
         .link = "/docs/vapor/concepts/vaporize",
         .sections = &.{
             &.{ .title = "Vaporize", .link = "vaporize" },
+            &.{ .title = "Setup", .link = "vaporize-setup" },
             &.{ .title = "Rendering Forms", .link = "rendering-forms" },
             &.{ .title = "Rendering Markdown", .link = "vaporizing-markdown" },
         },
         .icon = .device_hdd_fill,
+    },
+    MenuItem{
+        .id = "ui-components",
+        .title = "UI Components",
+        .link = "/docs/vapor/concepts/ui-components",
+        .icon = .box,
+        .tags = &.{
+            Tag{
+                .keywords = &.{ "opaque", "opaque-ui", "toast", "dialog", "select", "table", "tabs", "sheet", "date picker", "combobox" },
+                .sub_title = "UI Components",
+                .url = "/docs/vapor/concepts/ui-components",
+                .description = "Ready-made components, from the opaque-ui package.",
+            },
+        },
+        .sections = &.{
+            &.{ .title = "Opaque UI Component Library", .link = "opaque-ui-guide" },
+            &.{ .title = "Getting Started", .link = "getting-started" },
+            &.{ .title = "Theme, Icons and Fonts", .link = "theme-icons-fonts" },
+            &.{ .title = "Select Component", .link = "select-component" },
+            &.{ .title = "Table Component", .link = "table-component" },
+            &.{ .title = "Chart Component", .link = "chart-component" },
+            &.{ .title = "Field Component", .link = "field-component" },
+            &.{ .title = "Accordion Component", .link = "accordion-component" },
+            &.{ .title = "Sheet (Drawer) Component", .link = "sheet-drawer" },
+            &.{ .title = "Toast Component", .link = "toast-component" },
+            &.{ .title = "Alert Component", .link = "alert-dialog" },
+            &.{ .title = "ComboBox Component", .link = "combobox-component" },
+            &.{ .title = "ComboBox Dialog Component", .link = "combobox-dialog" },
+            &.{ .title = "Switch Component", .link = "switch-component" },
+            &.{ .title = "Tabs Component", .link = "tabs-component" },
+            &.{ .title = "Menu Component", .link = "menu-component" },
+            &.{ .title = "Avatar Component", .link = "avatar-component" },
+            &.{ .title = "Badge Component", .link = "badge-component" },
+            &.{ .title = "Breadcrumb Component", .link = "breadcrumb-component" },
+            &.{ .title = "Pagination Component", .link = "pagination-component" },
+            &.{ .title = "Skeleton Component", .link = "skeleton-component" },
+            &.{ .title = "Segmented Component", .link = "segmented-component" },
+            &.{ .title = "CodeInput Component", .link = "codeinput-component" },
+            &.{ .title = "Focus Ring", .link = "focus-ring" },
+            &.{ .title = "More Components", .link = "more-components" },
+            &.{ .title = "Vaporize Form Generation", .link = "vaporize-forms" },
+            &.{ .title = "Building Custom Opaque Components", .link = "building-custom-components" },
+            &.{ .title = "Overlay Management", .link = "overlay-management" },
+            &.{ .title = "Styling Conventions", .link = "styling-conventions" },
+            &.{ .title = "Best Practices", .link = "best-practices" },
+            &.{ .title = "Animation Reference", .link = "animation-reference" },
+        },
     },
     MenuItem{
         .id = "animation",
@@ -359,6 +415,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Exit Animations", .link = "exit-animations" },
             &.{ .title = "Transitions", .link = "transitions" },
             &.{ .title = "Opening and Closing", .link = "collapse" },
+            &.{ .title = "In a Mac window", .link = "animations-on-the-mac" },
             &.{ .title = "Complete Example", .link = "complete-example" },
             &.{ .title = "API Reference", .link = "api-reference" },
             &.{ .title = "Best Practices", .link = "best-practices" },
@@ -414,9 +471,9 @@ pub const menu_items: []const MenuItem = &.{
         },
         .tags = &.{
             Tag{
-                .keywords = &.{ "layout", "defaults", "spacing", "overlay" },
-                .sub_title = "Introduction",
-                .url = "/docs/vapor/concepts/layout/#introduction",
+                .keywords = &.{ "layout", "defaults", "navbar", "overlay" },
+                .sub_title = "Layouts",
+                .url = "/docs/vapor/concepts/layout/#layouts",
                 .description = "How to use layouts...",
             },
         },
@@ -436,6 +493,12 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Cancel", .link = "cancel-release" },
             &.{ .title = "Post", .link = "post" },
             &.{ .title = "Debugging & Mocking", .link = "debugging" },
+            &.{ .title = "JSON", .link = "json" },
+            &.{ .title = "Throttling", .link = "throttle" },
+            &.{ .title = "URLs", .link = "urls" },
+            &.{ .title = "Observers", .link = "observers" },
+            &.{ .title = "Websockets", .link = "websockets" },
+            &.{ .title = "Time", .link = "time" },
             &.{ .title = "Crash Reports", .link = "crash-reports" },
         },
     },
@@ -449,8 +512,10 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Basic event listener", .link = "basic-event-listener" },
             &.{ .title = "Binded event listener", .link = "binded-event-listener" },
             &.{ .title = "Listeners Outside Rendering", .link = "element-listeners" },
+            &.{ .title = "Shortcuts", .link = "shortcuts" },
             &.{ .title = "Type safety", .link = "type-safety" },
-            &.{ .title = "Field saftey", .link = "field-saftey" },
+            &.{ .title = "Field safety", .link = "field-saftey" },
+            &.{ .title = "In a Mac window", .link = "events-on-the-mac" },
         },
     },
     MenuItem{
@@ -467,6 +532,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Tree Hooks", .link = "tree-hooks" },
             &.{ .title = "OnEnd", .link = "onend" },
             &.{ .title = "OnCommit", .link = "oncommit" },
+            &.{ .title = "The order of a render", .link = "render-order" },
         },
         .icon = .hourglass_split,
     },
@@ -477,10 +543,16 @@ pub const menu_items: []const MenuItem = &.{
         .icon = .palette,
         .tags = &.{
             Tag{
-                .keywords = &.{ "theme", "icons", "vapor", "ui" },
+                .keywords = &.{ "theme", "icons", "colors", "dark mode" },
                 .sub_title = "Theme and Icons",
                 .url = "/docs/vapor/concepts/theme-and-icons",
                 .description = "Theme and Icons",
+            },
+            Tag{
+                .keywords = &.{ "fonts", "setFonts", "typeface" },
+                .sub_title = "Fonts",
+                .url = "/docs/vapor/concepts/theme-and-icons/#fonts",
+                .description = "Your own fonts, on the web and the Mac.",
             },
         },
         .sections = &.{
@@ -489,6 +561,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Using Theme Colors", .link = "using-theme-colors" },
             &.{ .title = "Registering Themes", .link = "registering-themes" },
             &.{ .title = "Color Formats", .link = "color-formats" },
+            &.{ .title = "Fonts", .link = "fonts" },
             &.{ .title = "Icon System", .link = "icon-system" },
             &.{ .title = "Complete Example", .link = "complete-example" },
             &.{ .title = "Benefits Over External Libraries", .link = "benefits-over-external-libraries" },
@@ -497,15 +570,23 @@ pub const menu_items: []const MenuItem = &.{
     MenuItem{
         .id = "react-to-vapor",
         .title = "React to Vapor",
-        .link = "/react-to-vapor",
+        .link = "/docs/vapor/concepts/react-to-vapor",
         .icon = .react,
         .tags = &.{
             Tag{
                 .keywords = &.{ "react", "vapor", "ui", "javascript", "typescript", "react-to-vapor", "react-ui" },
                 .sub_title = "React to Vapor",
-                .url = "/react-to-vapor",
+                .url = "/docs/vapor/concepts/react-to-vapor",
                 .description = "React to Vapor",
             },
+        },
+        .sections = &.{
+            &.{ .title = "React to Vapor", .link = "react-to-vapor" },
+            &.{ .title = "Conceptual Mapping", .link = "conceptual-mapping" },
+            &.{ .title = "Reactivity & State", .link = "reactivity-and-state" },
+            &.{ .title = "Lifecycle & Hooks", .link = "lifecycle-and-hooks" },
+            &.{ .title = "Memory Management", .link = "memory-management" },
+            &.{ .title = "Quick Syntax Reference", .link = "quick-syntax-reference" },
         },
     },
     MenuItem{
@@ -516,6 +597,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Codex Engine", .link = "codex-engine" },
             &.{ .title = "How it works", .link = "how-it-works" },
             &.{ .title = "An Example", .link = "example" },
+            &.{ .title = "Finding What Changed", .link = "reconciling" },
             &.{ .title = "Comparison to Typical Frameworks", .link = "comparison-to-typical-frameworks" },
             &.{ .title = "Vapor Difference", .link = "vapor-difference" },
             &.{ .title = "Instructions vs Information", .link = "instructions-vs-information" },
@@ -527,20 +609,66 @@ pub const menu_items: []const MenuItem = &.{
         .title = "Performance",
         .link = "/docs/vapor/concepts/performance",
         .icon = .ethernet,
+        .sections = &.{
+            &.{ .title = "Performance", .link = "performance" },
+            &.{ .title = "Size, Speed, Memory", .link = "memory-speed-runtime" },
+            &.{ .title = "Size", .link = "size" },
+            &.{ .title = "Speed", .link = "speed-runtime" },
+            &.{ .title = "Memory", .link = "memory" },
+            &.{ .title = "Your App", .link = "your-app" },
+            &.{ .title = "Default Mode", .link = "default-mode" },
+            &.{ .title = "Quick Builds", .link = "quick-builds" },
+            &.{ .title = "Fullstack", .link = "full-stack" },
+        },
+    },
+    MenuItem{
+        .id = "releasing",
+        .title = "Releasing",
+        .link = "/docs/vapor/concepts/releasing",
+        .icon = .upload,
         .tags = &.{
             Tag{
-                .keywords = &.{ "performance", "auth", "authentication", "login", "signup", "registration", "login", "signup", "registration" },
-                .sub_title = "Performance is the Auth system",
-                .url = "/docs/vapor/concepts/reactivity/#sign-up",
-                .description = "How to sign up and login with Oauth...",
+                .keywords = &.{ "release", "deploy", "hosting", "prerender", "ssg", "seo", "brotli", "wasm-opt" },
+                .sub_title = "Releasing",
+                .url = "/docs/vapor/concepts/releasing",
+                .description = "Build the site to upload, and set up its host.",
             },
         },
         .sections = &.{
-            &.{ .title = "Performance", .link = "performance" },
-            &.{ .title = "Memory", .link = "memory" },
-            &.{ .title = "Speed", .link = "speed-runtime" },
-            &.{ .title = "Default Mode", .link = "default-mode" },
-            &.{ .title = "Fullstack", .link = "full-stack" },
+            &.{ .title = "Releasing", .link = "releasing" },
+            &.{ .title = "Making the Site", .link = "metal-vapor-release" },
+            &.{ .title = "What Is in It", .link = "whats-in-release" },
+            &.{ .title = "Writing Every Page as HTML", .link = "prerendering" },
+            &.{ .title = "Setting Up the Host", .link = "the-host" },
+            &.{ .title = "The Release Step", .link = "add-release" },
+            &.{ .title = "Moving to a Newer Vapor", .link = "updating-vapor" },
+            &.{ .title = "Quick Builds While You Work", .link = "quick-rebuilds" },
+        },
+    },
+    MenuItem{
+        .id = "mac-apps",
+        .title = "Mac Apps",
+        .link = "/docs/vapor/concepts/mac-apps",
+        .icon = .apple,
+        .tags = &.{
+            Tag{
+                .keywords = &.{ "mac", "macos", "native", "desktop", "appkit", "window", "menu bar" },
+                .sub_title = "Mac Apps",
+                .url = "/docs/vapor/concepts/mac-apps",
+                .description = "Run the same app in a Mac window.",
+            },
+        },
+        .sections = &.{
+            &.{ .title = "Mac Apps", .link = "mac-apps" },
+            &.{ .title = "Running It", .link = "run-it" },
+            &.{ .title = "Adding It to an App", .link = "add-mac-app" },
+            &.{ .title = "Files and the Server", .link = "files-and-server" },
+            &.{ .title = "Other Packages", .link = "other-packages" },
+            &.{ .title = "Making the App", .link = "making-the-app" },
+            &.{ .title = "Helpers", .link = "helpers" },
+            &.{ .title = "Sharing It with Others", .link = "signing" },
+            &.{ .title = "What Works", .link = "what-works" },
+            &.{ .title = "What Does Not Work Yet", .link = "not-yet" },
         },
     },
     MenuItem{
@@ -550,7 +678,7 @@ pub const menu_items: []const MenuItem = &.{
         .icon = .chart_steps,
         .tags = &.{
             Tag{
-                .keywords = &.{ "tutorials", "tic-tac-toe", "react-to-vapor", "dont-know-zig", "vapor-tictactoe-tutorial" },
+                .keywords = &.{ "tutorials", "tic-tac-toe", "tictactoe", "game", "example" },
                 .sub_title = "Tic-Tac-Toe Tutorial",
                 .url = "/docs/vapor/concepts/tutorials/#vapor-tictactoe-tutorial",
                 .description = "Build a Tic-Tac-Toe game with Vapor.",
@@ -568,6 +696,7 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Styling", .link = "styling" },
             &.{ .title = "Winning Animation", .link = "winning-animation" },
             &.{ .title = "Complete Source", .link = "complete-code" },
+            &.{ .title = "The Same in React", .link = "react-version" },
             &.{ .title = "What's Next", .link = "whats-next" },
             &.{ .title = "Api Quick Reference", .link = "api-quick-reference" },
             &.{ .title = "Challenges", .link = "challenges" },
@@ -590,13 +719,14 @@ pub const menu_items: []const MenuItem = &.{
         .sections = &.{
             &.{ .title = "Cheat-Sheet", .link = "vapor-api-cheatsheet" },
             &.{ .title = "Imports", .link = "imports-and-setup" },
-            &.{ .title = "Application Intialization", .link = "application-initialization" },
+            &.{ .title = "Application Initialization", .link = "application-initialization" },
             &.{ .title = "State Management", .link = "state-management" },
             &.{ .title = "Component Patterns", .link = "component-patterns" },
             &.{ .title = "Core Components", .link = "core-components" },
             &.{ .title = "Styling Reference", .link = "styling-reference" },
             &.{ .title = "Style Structs", .link = "style-structs" },
             &.{ .title = "Events and Handlers", .link = "events-and-handlers" },
+            &.{ .title = "Lifecycle Hooks", .link = "lifecycle-hooks" },
             &.{ .title = "Memory Arenas", .link = "memory-arenas" },
             &.{ .title = "Dynamic Arrays", .link = "dynamic-arrays" },
             &.{ .title = "Routing", .link = "routing" },
@@ -606,6 +736,8 @@ pub const menu_items: []const MenuItem = &.{
             &.{ .title = "Utility Functions", .link = "utility-functions" },
             &.{ .title = "Quick Syntax Reference", .link = "quick-syntax-reference" },
             &.{ .title = "Common Patterns", .link = "common-patterns" },
+            &.{ .title = "Text Persistence", .link = "persisted-text-and-unmanaged" },
+            &.{ .title = "Component Method Categories", .link = "component-lifecycle-summary" },
         },
     },
     MenuItem{
@@ -613,12 +745,26 @@ pub const menu_items: []const MenuItem = &.{
         .title = "Metal",
         .link = "/docs/metal",
         .icon = .screw_driver, // Graduation cap for learning basics
+        .sections = &.{
+            &.{ .title = "Metal", .link = "metal" },
+            &.{ .title = "Install", .link = "install" },
+            &.{ .title = "Quickstart", .link = "quickstart" },
+            &.{ .title = "Commands", .link = "commands" },
+            &.{ .title = "Running Your App", .link = "run" },
+            &.{ .title = "Releasing a Site", .link = "release" },
+            &.{ .title = "Updating Vapor", .link = "update" },
+            &.{ .title = "Generating Files", .link = "gen" },
+            &.{ .title = "Mac Apps", .link = "mac" },
+            &.{ .title = "Reverb", .link = "reverb" },
+            &.{ .title = "Settings", .link = "settings" },
+            &.{ .title = "In Scripts", .link = "exit-codes" },
+        },
         .tags = &.{
             Tag{
-                .keywords = &.{ "metal", "docker" },
-                .sub_title = "No more Docker",
-                .url = "/docs/metal/#introduction",
-                .description = "Senet, and all its sub frameworks run on metal, no docker...",
+                .keywords = &.{ "metal", "cli", "create", "run", "release", "update", "upgrade", "doctor" },
+                .sub_title = "Metal",
+                .url = "/docs/metal",
+                .description = "The command line tool: create, run, release, update.",
             },
         },
     },
@@ -645,16 +791,24 @@ fn toggleTheme() void {
     Theme.toggleTheme();
 }
 
-pub fn goto(url: []const u8) void {
+/// Shows the sidebar of the docs that `url` is in, with its page selected.
+fn select(url: []const u8) void {
     sections.clearRetainingCapacity();
-    for (current_docs[current_doc].items) |item| {
-        if (std.mem.eql(u8, url, item.link)) {
+    for (docs, 0..) |doc, i| {
+        for (doc.items) |item| {
+            if (!std.mem.eql(u8, url, item.link)) continue;
+            current_doc = i;
             current_menu_item = item;
             for (item.sections) |section| {
                 sections.put(section.link, false) catch unreachable;
             }
+            return;
         }
     }
+}
+
+pub fn goto(url: []const u8) void {
+    select(url);
     if (Vapor.isMobile()) {
         menu = false;
     }
@@ -664,19 +818,13 @@ pub fn goto(url: []const u8) void {
 
 }
 
-fn handlePopState() void {
-    const url = Vapor.currentPath();
-    sections.clearRetainingCapacity();
-    for (current_docs[current_doc].items) |item| {
-        if (std.mem.eql(u8, url, item.link)) {
-            current_menu_item = item;
-            for (item.sections) |section| {
-                sections.put(section.link, false) catch unreachable;
-            }
-        }
-    }
-    Vapor.scrollTo(0, 0);
-    reinit(); // This will triger at the end of the current cycle
+/// Back and forward change the page without `goto`.
+fn follow(path: []const u8) void {
+    if (!mounted) return;
+    if (current_menu_item) |item| if (std.mem.eql(u8, item.link, path)) return;
+    current_menu_item = null;
+    select(path);
+    if (current_menu_item != null) Vapor.onLayout(reinit, .{});
 }
 
 fn handleSection(target: Observer.Target) void {
@@ -732,22 +880,8 @@ fn mount() void {
     Vapor.scrollTo(0, 0);
     // this runs after the vaporize is mounter
     const current_path = Vapor.currentPath();
-    std.log.info("current_doc: {s}", .{current_path});
-    if (std.mem.eql(u8, current_path, "/docs/reverb")) {
-        current_doc = 1;
-    } else {
-        current_doc = 0;
-    }
     current_menu_item = null;
-    for (current_docs[current_doc].items) |item| {
-        if (std.mem.eql(u8, current_path, item.link)) {
-            current_menu_item = item;
-            for (item.sections) |section| {
-                sections.put(section.link, false) catch unreachable;
-            }
-            break;
-        }
-    }
+    select(current_path);
 
     if (current_menu_item == null) {
         Vapor.cycle();
@@ -782,6 +916,7 @@ fn isSvg(item: MenuItem) bool {
 
 fn list() void {
     const current_path = Vapor.currentPath();
+    follow(current_path);
     Row()
         .onMount(mount, .{})
         .style(&.{
@@ -898,7 +1033,28 @@ fn list() void {
                 .show_scrollbar = false,
                 .layout = .{},
             }).children({
-                for (current_docs[current_doc].items) |item| {
+                Row().style(&.{
+                    .size = .w(.percent(100)),
+                    .child_gap = 8,
+                    .padding = .horizontal(8),
+                }).children({
+                    for (docs, 0..) |doc, i| {
+                        const active = i == current_doc;
+                        Button(goto, .{doc.link}).style(&.{
+                            .size = .hw(.px(32), .percent(50)),
+                            .layout = .center,
+                            .visual = .{
+                                .cursor = .pointer,
+                                .background = .transparent,
+                                .border = .thin(if (active) .palette(.tint) else .palette(.border_color_light)),
+                                .text_color = if (active) .palette(.tint) else .palette(.text_color),
+                            },
+                        }).children({
+                            Text(doc.title).font(14, 500, if (active) .palette(.tint) else .palette(.text_color)).end();
+                        });
+                    }
+                });
+                for (docs[current_doc].items) |item| {
                     const uuid = Vapor.fmtln("menu-{s}", .{item.link});
                     ListItem()
                         .id(uuid)

@@ -8,7 +8,7 @@
 
 ## Form Handling & User Input
 
-When capturing user input from `TextField`, the text slice points to an internal buffer that gets reused.
+When capturing user input from `TextField`, the text slice points to a copy that Vapor owns. Vapor frees it once the field holds other text.
 If you need to store the input (like adding items to a list), you must copy it to persistent memory.
 
 ### The Problem
@@ -19,8 +19,8 @@ var saved_items: [100][]const u8 = undefined;
 var item_count: usize = 0;
 
 fn saveItem() void {
-    // ❌ WRONG - input_text points to TextField's buffer
-    // It will be overwritten when user types again!
+    // ❌ WRONG - input_text points to memory the TextField owns
+    // It is freed when the user types again, and the saved slice dangles!
     saved_items[item_count] = input_text;
     item_count += 1;
 }
@@ -35,6 +35,7 @@ var item_count: usize = 0;
 
 fn saveItem() void {
     if (input_text.len == 0) return;
+    if (item_count >= saved_items.len) return; // The array is full
 
     // ✅ CORRECT - copy to persistent arena
     const persisted = Vapor.persist.dupe(input_text);
@@ -64,15 +65,57 @@ fn render() void {
 
 | Arena      | Use When                           | Example                               |
 | ---------- | ---------------------------------- | ------------------------------------- |
-| `.persist` | Data that lives for entire session | User's todo items, saved preferences  |
+| `.persist` | Data that lives until you free it  | User's todo items, saved preferences  |
 | `.view`    | Data that lives until route change | Current page's form state             |
 | `.frame`   | Temporary formatting within render | `Vapor.frame.fmt("Count: {d}", .{n})` |
+
+{#forms}
+
+## Forms
+
+`Form` groups fields and calls its handler when the user presses Enter in a field, or clicks the `SubmitButton`. Give each field a name with `.fieldName`, and read all of them at once with `evt.formData`.
+
+```zig
+const Login = struct {
+    email: []const u8 = "",
+    password: []const u8 = "",
+};
+
+var signed_in_as: []const u8 = "";
+
+fn submit(evt: *Vapor.Event) void {
+    evt.preventDefault(); // Stop the browser from loading a new page
+    const login = evt.formData(&Login{}) orelse return;
+    if (login.email.len == 0) return;
+    // The strings live in frame memory, so copy what you keep
+    if (signed_in_as.len > 0) Vapor.persist.free(signed_in_as);
+    signed_in_as = Vapor.persist.dupe(login.email);
+    Vapor.cycle(); // A submit does not rerender by itself
+}
+
+fn render() void {
+    Form(submit, .{}).direction(.column).spacing(8).children({
+        TextField(.email).fieldName("email").placeholder("Email").end();
+        TextField(.password).fieldName("password").placeholder("Password").end();
+        SubmitButton().children({
+            Text("Sign in").end();
+        });
+    });
+    Text(signed_in_as).end();
+}
+```
+
+⚠️ Other events rerender when their handler returns. A form's submit does not, so call `Vapor.cycle()` in its handler.
+
+⚠️ Keep the struct's fields in the same order as the fields on the page. `formData` fills them in by position.
+
+⚠️ `formData` does not work in a Mac window. Use `.bind` there, see [Mac Apps](/docs/vapor/concepts/mac-apps).
 
 {#keyboard-events-in-forms}
 
 ## Keyboard Events in Forms
 
-Handle enter key to submit forms without a button:
+Handle the Enter key yourself to submit without a form or a button:
 
 ```zig
 var input_text: []const u8 = "";
@@ -103,6 +146,13 @@ fn render() void {
 ### With Context Data
 
 ```zig
+var input_text: []const u8 = "";
+
+fn submitFormById(form_id: u32) void {
+    std.log.info("form {d}: {s}", .{ form_id, input_text });
+    input_text = "";
+}
+
 fn handleKeyDownArgs(form_id: u32, evt: *Vapor.Event) void {
     if (std.mem.eql(u8, evt.key(), "Enter")) {
         evt.preventDefault();
@@ -121,10 +171,18 @@ fn render() void {
 ### Using Dynamic Arrays
 
 ```zig
-var items: []Item = undefined;
+const Item = struct {
+    text: []const u8,
+    completed: bool,
+};
+
+var input_text: []const u8 = "";
+
+var items: []Item = &.{};
+var item_count: usize = 0;
 var dynamic_list = Vapor.persist.array(Item);
 
-fn init() void {
+pub fn init() void {
     // We want to use the persist arena for items
     // We use the persist arena when we want to store data that lives for the entire session
     items = Vapor.persist.alloc(Item, 100) catch return;
@@ -142,9 +200,8 @@ fn init() void {
     numbers.append(200);
 
     for (numbers.items) |item| {
-        std.debug.print("{d}\n", .{item});
+        std.log.info("{d}", .{item});
     }
-
 }
 
 fn addItem() void {
@@ -249,7 +306,6 @@ const fadeUp = Vapor.Animation.init("fadeUp")
 // ─────────────────────────────────────────────
 pub export fn init() void {
     Vapor.init(.{});
-    Vapor.Animation.new();
     slideIn.build();
     fadeUp.build();
     Vapor.Page(.{ .route = "/" }, render, null);
@@ -289,6 +345,7 @@ fn deleteTodo(id: u32) void {
     for (todos.items, 0..) |t, i| {
         if (t.id == id) {
             _ = todos.orderedRemove(i);
+            Vapor.persist.free(t.text);
             break;
         }
     }
@@ -298,7 +355,8 @@ fn clearDone() void {
     var i: usize = 0;
     while (i < todos.items.len) {
         if (todos.items[i].completed) {
-            _ = todos.orderedRemove(i);
+            const removed = todos.orderedRemove(i);
+            Vapor.persist.free(removed.text);
         } else {
             i += 1;
         }
@@ -408,6 +466,7 @@ fn filterBtn(label: []const u8, f: Filter) void {
 
 fn renderTodoItem(t: Todo) void {
     Row()
+        .id(Vapor.fmtln("todo-{d}", .{t.id})) // Keeps a row's element when others are removed
         .width(.percent(100))
         .spacing(12)
         .padding(.xy(16, 14))
@@ -516,3 +575,5 @@ fn render() void {
 3. **Handle keyboard events** with `.onEvent(.keydown, handler, .{})` on TextField
 4. **Conditional styling** with inline `if` expressions in builder chains
 5. **`orderedRemove`** for delete operations, keeping the list in order
+6. **Free what you copied** with `Vapor.persist.free(text)` when you delete it
+7. **Give rows an id** with `.id()`, made from the data and not from the index

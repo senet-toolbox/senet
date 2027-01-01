@@ -6,7 +6,7 @@ Layouts are a powerful tool for building complex UIs.
 They allow you to create a hierarchy of components that can be nested and positioned in a flexible way.
 Components rendered within a layout, will render in every sub path of the origin route.
 
-origin route: `/app`, then Navbar will render in `/app/about` and `/app/contact`.
+origin route: `/app`, then the navbar will render in `/app/about` and `/app/contact`.
 
 ```zig
 fn registerLayouts() !void {
@@ -15,19 +15,19 @@ fn registerLayouts() !void {
 }
 
 pub fn layout(page: Vapor.PageFn) void {
-    Navbar.render();
+    Text("Navbar").end();
     page();
 }
 
 pub fn layoutDocs(page: Vapor.PageFn) void {
-    DocsNavbar.render();
+    Text("Docs navbar").end();
     page();
-    Footer.render();
+    Text("Footer").end();
 }
 ```
 
-Every framework has its own way of defining layouts. Vapor uses a explicit functional approach, you can register a layout
-anywhere in your codebase.
+Every framework has its own way of defining layouts. Vapor uses an explicit functional approach, you can register a layout
+anywhere in your codebase. Call your `registerLayouts` in `init`, after `Vapor.init`.
 
 {#register-layout}
 
@@ -45,18 +45,22 @@ fn registerLayouts() !void {
 }
 
 pub fn layout(page: Vapor.PageFn) void {
-    Navbar.render();
+    Text("Navbar").end();
     page();
 }
 
 pub fn layoutAbout(page: Vapor.PageFn) void {
-    About.render();
+    Text("About").end();
     page();
 }
 ```
 
-Now when we navigate to `/app/about`, the layout will be reset, and the About component will render. And the Navbar will not.
-If we were to remove the `.reset` field, then the About component would render within the Navbar layout.
+Now when we navigate to `/app/about`, the layout will be reset: "About" will render, and the navbar will not.
+If we were to remove the `.reset` field, then "About" would render within the navbar layout.
 
 A path no page matches still renders inside the layouts registered along it, around Vapor's built-in not-found page
-(or your own `/error` page), so `/app/missing` keeps the Navbar.
+(or your own `/error` page), so `/app/missing` keeps the navbar.
+
+A layout on `/` wraps every page. A layout cannot be on a path with a parameter: one on `/users/:id` is never used. Put it on `/users` instead.
+
+Going from one page to another inside a layout runs the page's destroy hooks, not the layout's.

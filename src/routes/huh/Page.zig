@@ -71,17 +71,17 @@ pub fn render() void {
             Text("What is Senet?").style(heading).end();
             Text(
                 \\To put simply, Senet is a toolbox of frameworks and libraries, that give developers the ability 
-                \\to Build full-stack applications with zero dependencies, zero configuration, and complete control. 
+                \\to build full-stack applications with zero dependencies, zero configuration, and complete control. 
             ).style(&.{ .visual = .font(18, null, .palette(.text_color)) }).end();
 
             HtmlText(
                 \\Senet was created out of personal frustration with the current state of web development. But also out of desire to create a solid foundation for which,
-                \\future applications can be built on. You can use each component of Senet <code>[Vapor, Reverb, Canopy(coming soon)]</code> seperatley or together.
+                \\future applications can be built on. You can use each component of Senet <code>[Vapor, Reverb, Canopy(coming soon)]</code> separately or together.
             ).style(muted_text).end();
 
             Text("{Vapor}").style(heading).end();
             HtmlText(
-                \\Vapor is a programming first frontend framework. Instead of using gimmicks like <strong>useState</strong> or <strong>useEffect</strong>,
+                \\Vapor is a programmer first frontend framework. Instead of using gimmicks like <strong>useState</strong> or <strong>useEffect</strong>,
                 \\We write normal code, with variables, functions, and types. 
                 \\These functions are used to create components, and variables are used to update the state of the component.
             ).style(muted_text).end();
@@ -93,8 +93,8 @@ pub fn render() void {
 
             Text("{Reverb}").style(heading).end();
             HtmlText(
-                \\Reverb is a simple, backend web framework, which exposes a a set of production grade libraries, but also gives the developer
-                \\the ability to use high performance surgical tools, like the Atomic Lock-Free Thread Pool <code>[Scheduler]</code>.
+                \\Reverb is a simple, backend web framework, with routes, middleware, cookies, and websockets, but also gives the developer
+                \\the tools for slow work, like a pool of threads with a bounded queue <code>[Workers]</code>.
             ).style(muted_text).end();
 
             Text("Reverb uses an express like syntax, but with a more modern feel")
@@ -105,8 +105,8 @@ pub fn render() void {
             Text("{Canopy} (Coming Soon)").style(heading).end();
 
             HtmlText(
-                \\Runs as a in memory cache at the front and a persistent database at the back. By default, it uses the RESP3 protocol, and has a similar API to SQL, 
-                \\for creating and managing tables. Canopy also takes a more built-in approach, to creating custom selection queries. Instead of using SQL, Canopy uses a 
+                \\Runs as an in memory cache at the front and a persistent database at the back. By default, it uses the RESP3 protocol, and has a similar API to SQL, 
+                \\for creating and managing tables. Canopy also takes a more built-in approach, to creating custom selection queries. 
                 \\Canopy exposes a variety of functions that intercept different stages of a request lifecycle. This allows for developers to build custom logic within 
                 \\the database itself, rather than executing within a runtime environment. This means we can write Zig to create filter, search, join, or anything else we need.
             ).style(muted_text).end();
@@ -118,7 +118,7 @@ pub fn render() void {
 
             Text("{Samples}").style(heading).end();
             HtmlText(
-                \\Below is a set of sample applications, that were built with Senet, they are all single file, and can be downloaded and run.
+                \\Below is a set of sample applications, that were built with Senet.
             ).style(muted_text).end();
             Vapor.Stack().spacing(32).items(.{
                 Text("Sample Ecommerce App").font(18, 300, .palette(.text_color)).mt(64).border(.bottom(1, .palette(.border_color_light))),

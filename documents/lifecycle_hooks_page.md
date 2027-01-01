@@ -54,7 +54,7 @@ pub const HookContext = struct {
 };
 ```
 
-`to_path` is `Vapor.currentPath()` when the hook runs; on an in-app navigation hooks run before the URL changes. `params` and `query` both hold the URL's query parameters, and `from_path` is empty for now. For dynamic route segments use `Vapor.routeParam` in the page.
+`to_path` is `Vapor.currentPath()` when the hook runs; on an in-app navigation hooks run before the URL changes, so there it is the page that the user is leaving. `params` and `query` both hold the URL's query parameters, and `from_path` is empty for now. For dynamic route segments use `Vapor.routeParam` in the page.
 
 Vapor uses a explicit functional approach, you can register a hook anywhere in your codebase, usually in `init()` after `Vapor.init`.
 
@@ -70,11 +70,19 @@ Vapor uses a explicit functional approach, you can register a hook anywhere in y
 
 `registerHook` returns the hook's id (`?usize`, `null` outside the browser).
 
+⚠️ A hook whose path contains a `-`, like `/sign-in`, never runs for it. Use the page's own functions there: `.onMount` when it opens, and the third argument of `Page` when the user leaves.
+
+⚠️ A hook on `/` runs for the page `/` only, not for every page.
+
+⚠️ With the browser's back and forward buttons, `.after` hooks run for the page that is entered, not for the one that is left.
+
 {#lifecycle-hooks}
 
 ## Lifecycle Hooks
 
-Lifecycle Hooks are a powerful tool for handling lifecycle components or pages. They work similarly to other frameworks, but are more flexible.
+Lifecycle Hooks run your code when an element appears on the page, changes, or leaves it. They work similarly to other frameworks.
+
+⚠️ No lifecycle hook rerenders by itself. If a callback changes what the page shows, call `Vapor.cycle()` at the end of it. See [Reactivity](/docs/vapor/concepts/reactivity).
 
 {#component-hooks}
 
@@ -82,9 +90,9 @@ Lifecycle Hooks are a powerful tool for handling lifecycle components or pages. 
 
 - **mounted** (`.onMount`) runs once the component is on the page, after the entire DOM has been rendered.
 
-- **updated** (`.onUpdate`) runs every time a render changes the component.
+- **updated** (`.onUpdate`) runs when the component is created, and every time a render changes that element itself. A change to one of its children does not count.
 
-- **destroy** (`.onDestroy`) runs when the component is removed from the page.
+- **destroy** (`.onDestroy`) runs when the component is removed from the page. It also runs when the user leaves the page, but not for elements of a layout, and not when only a route parameter changes (`/users/1` to `/users/2`).
 
 Each builder method takes a callback and an arguments tuple, `.onMount(mount, .{})`.
 
@@ -107,7 +115,7 @@ fn render() void {
         .onDestroy(destroy, .{})
         .onUpdate(update, .{})
         .children({
-        // ...
+        Text("Hooked").end();
     });
 }
 ```
@@ -115,6 +123,14 @@ fn render() void {
 To hook a whole block rather than one element, wrap it in `Hooks`, which takes plain `fn () void` callbacks (`.created`, `.mounted`, `.updated`, `.destroy`; `created` fires with `mounted`, once the block is on the page):
 
 ```zig
+fn mount() void {
+    std.log.info("Mounted", .{});
+}
+
+fn destroy() void {
+    std.log.info("Destroy", .{});
+}
+
 fn render() void {
     Vapor.Hooks(.{ .mounted = mount, .destroy = destroy })({
         Text("Hooked").end();
@@ -140,10 +156,10 @@ It runs even when the render it waits for changes nothing (as when a chart measu
 onLayout is useful in scenarios in which you want to inject components, or mutate the DOM after the initial tree has been rendered. As you may
 have noticed, every documentation page, has a set of Numbered Boxes on the right side. These are injected after generating the initial content page.
 
-After the initial render, we query all the Intersection components, by type, and then inject a Box component at the Heading positions, like so:
+After the initial render, we query all the Intersection components (`Section()`), by type, measure them, and then render a numbered box at each position, like so:
 
 ```zig
-pub var boxes: []Box = undefined;
+pub var boxes: []Box = &.{};
 const Box = struct {
     id: []const u8,
     number: usize,
@@ -153,12 +169,14 @@ const Box = struct {
 
 pub fn reinitBoxes() void {
     const ids = Vapor.queryComponentIds(.Intersection) catch return;
+    defer Vapor.lib.allocator_global.free(ids); // The slice is yours to free
+
     var count: usize = 0;
     for (ids) |id| {
         if (std.mem.startsWith(u8, id, "Inte_")) continue;
         count += 1;
     }
-    boxes = Vapor.arena(.view).alloc(Box, count) catch |err| {
+    const measured = Vapor.arena(.view).alloc(Box, count) catch |err| {
         std.log.err("{any}", .{err});
         return;
     };
@@ -167,20 +185,19 @@ pub fn reinitBoxes() void {
         if (std.mem.startsWith(u8, id, "Inte_")) continue;
         const bounds = Vapor.getComponentBounds(id) orelse continue;
         const box_id = Vapor.view.fmt("box-{d}", .{i});
-        boxes[i] = .{ .id = box_id, .number = i, .bounds = bounds };
+        measured[i] = .{ .id = box_id, .number = i, .bounds = bounds };
         i += 1;
     }
-    if (ids.len == 0) {
-        std.log.warn("No Sections", .{});
-    }
+    boxes = measured[0..i]; // Only the ones that have bounds
+    Vapor.cycle(); // onLayout does not rerender by itself
 }
-
 
 fn goto(url: []const u8) void {
     Vapor.navigate(url);
-    Vapor.onLayout(reinitBoxes, .{}); // This will triger at the end of the current cycle
+    Vapor.onLayout(reinitBoxes, .{}); // This will trigger at the end of the current cycle
 }
 ```
+
 {#oncommit}
 
 ### OnCommit
@@ -189,31 +206,42 @@ fn goto(url: []const u8) void {
 
 This is useful for when we want to parse the virtual tree, and perform some action based on the state of the tree.
 
-⚠️ Note: In the future, Vapor will use it's own layout system, and so offsets, positions and styles will be avaible before the DOM is rendered.
+⚠️ Note: Sizes and positions are not known yet. Use `onLayout` for those.
 
-The commit callbacks will only be called once, per render cycle, this means you cannot recursivley call `onCommit` from within the callback.
+A callback is called once, for the render it was registered in. Register it in the page's render function to have it called on every render. Elements that the callback creates are added at the end of the page:
 
 ```zig
 const Vapor = @import("vapor");
+const Section = Vapor.Section;
+const Text = Vapor.Text;
+const TextFmt = Vapor.TextFmt;
 
-fn mount() void {
-    Vapor.onCommit(addTextComponent);
+fn render() void {
+    Vapor.onCommit(addSummary);
+
+    Section().id("intro").children({
+        Text("Introduction").end();
+    });
+    Section().id("usage").children({
+        Text("Usage").end();
+    });
 }
 
-fn addTextComponent() void {
-    Text("Hello World").font(24, 700, .red).end();
-    Vapor.cycle();
+fn addSummary() void {
+    const ids = Vapor.queryComponentIds(.Intersection) catch return;
+    defer Vapor.lib.allocator_global.free(ids);
+    TextFmt("{d} sections on this page", .{ids.len}).end();
 }
 ```
 
-There are 4 stages of Vapor's lifecycle.
+{#render-order}
 
-- Idle
+### The order of a render
 
-- Generating
-
-- Commiting
-
-- Applying
-
-During the commiting stage, the onCommit callbacks will be called in the order they were registered.
+1. The layouts and the page's render function run, and build the new tree.
+2. The `onCommit` callbacks run, in the order they were registered.
+3. Vapor compares the new tree with the old one.
+4. Elements that are gone leave the page, and their `.onDestroy` callbacks run.
+5. The rest of the DOM is updated.
+6. The `.onMount` and `.onUpdate` callbacks run.
+7. The `onLayout` callbacks run.

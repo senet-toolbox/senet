@@ -8,7 +8,7 @@
 
 ## String Slices Are References, Not Copies
 
-The TextField Component, holds an internal buffer to binded values:
+The TextField component owns the text of a bound value:
 
 ```zig
 var user_input: []const u8 = "";
@@ -16,9 +16,9 @@ var user_input: []const u8 = "";
 var list = Vapor.persist.array([]const u8);
 
 fn saveInput() void {
-    // ❌ This stores a reference to TextField's internal buffer
-    // When the user types again, this reference points to new data!
-    // every item in the list will have the same text now;
+    // ❌ This stores a reference to the TextField's memory
+    // When the user types again, that memory is freed, and the
+    // items in the list can show anything
     list.append(user_input);
 }
 
@@ -33,10 +33,10 @@ fn render() void {
 
 ```zig
 var user_input: []const u8 = "";
+var my_saved_data: []const u8 = "";
 
 fn saveInput() void {
-    // ❌ This stores a reference to TextField's internal buffer
-    // When the user types again, this reference points to new data!
+    // ❌ The slice still points to memory that the TextField will free
     my_saved_data = user_input;
 }
 ```
@@ -44,12 +44,16 @@ fn saveInput() void {
 **The Fix:** Copy strings that need to outlive their source.
 
 ```zig
+var user_input: []const u8 = "";
+var list = Vapor.persist.array([]const u8);
+
 fn saveInput() void {
     // ✅ Copy to persistent memory
-    my_saved_data = Vapor.persist.dupe(user_input);
-    list.append(my_saved_data);
+    list.append(Vapor.persist.dupe(user_input));
 }
 ```
+
+Free the copy with `Vapor.persist.free(text)` when you remove it from the list.
 
 {#event-handler-gotcha}
 
@@ -57,18 +61,22 @@ fn saveInput() void {
 
 **The Problem:** Wrong function signatures for event handlers.
 
-```zig
+```zig fails
 // ❌ WRONG - Button handler shouldn't take Event
 fn handleClick(evt: *Vapor.Event) void {
-    // ...
+    evt.preventDefault();
 }
-Button(handleClick)  // Won't compile!
 
-// ❌ WRONG - Button handler has wrong parameter order
+// ❌ WRONG - Button never passes an Event
 fn handleDelete(evt: *Vapor.Event, id: u32) void {
-    // ...
+    evt.preventDefault();
+    std.log.info("delete {d}", .{id});
 }
-Button(handleDelete, .{42})  // Won't compile!
+
+fn render() void {
+    Button(handleClick, .{}).children({}); // Won't compile!
+    Button(handleDelete, .{42}).children({}); // Won't compile!
+}
 ```
 
 **The Fix:** Match the expected signatures:
@@ -76,28 +84,36 @@ Button(handleDelete, .{42})  // Won't compile!
 ```zig
 // ✅ Button - no parameters
 fn handleClick() void {
-    // ...
+    std.log.info("clicked", .{});
 }
-Button(handleClick, .{})
 
 // ✅ Button - context params only (no Event)
 fn handleDelete(id: u32) void {
-    // ...
+    std.log.info("delete {d}", .{id});
 }
-Button(handleDelete, .{42})
 
 // ✅ onEvent - Event pointer
 fn handleKeyDown(evt: *Vapor.Event) void {
-    const key = evt.key();
-    // ...
+    std.log.info("key {s}", .{evt.key()});
 }
-TextField(.string).onEvent(.keydown, handleKeyDown, .{})
 
 // ✅ onEvent - arg first, then Event
 fn handleHover(item_id: u32, evt: *Vapor.Event) void {
-    // ...
+    std.log.info("item {d} at {d}", .{ item_id, evt.clientX() });
 }
-Box().onEvent(.pointerenter, handleHover, .{item_id})
+
+fn render() void {
+    Button(handleClick, .{}).children({
+        Text("Click").end();
+    });
+    Button(handleDelete, .{42}).children({
+        Text("Delete").end();
+    });
+    TextField(.string).onEvent(.keydown, handleKeyDown, .{}).end();
+    Box().onEvent(.pointerenter, handleHover, .{7}).children({
+        Text("Item 7").end();
+    });
+}
 ```
 
 **Handler Signature Reference:**
@@ -111,9 +127,9 @@ Box().onEvent(.pointerenter, handleHover, .{item_id})
 
 ## State Inside Render Functions
 
-**The Problem:** Declaring state inside `render()` resets it every frame.
+**The Problem:** Declaring state inside `render()` resets it every render.
 
-```zig
+```zig fails
 fn render() void {
     var count: u32 = 0;  // ❌ Always 0!
 
@@ -143,11 +159,12 @@ fn increment() void {
 }
 ```
 
-Or within a struct. If you plan on reusing the component in multiple place and want seperate state.
+Or within a struct. If you plan on reusing the component in multiple places and want separate state.
 
 ```zig
+// components/Counter.zig
 const Counter = @This();
-count: u32 = 0;  // ✅ Persists between renders
+count: u32 = 0, // ✅ Persists between renders
 
 fn render(counter: *Counter) void {
     Button(increment, .{counter}).children({
@@ -160,6 +177,8 @@ fn increment(counter: *Counter) void {
 }
 ```
 
+{#moving-elements-gotcha}
+
 ## Moving Elements Need an `.id()`
 
 Vapor names every element automatically, from its type and its position among
@@ -167,7 +186,7 @@ its siblings. The reconciler matches the old tree to the new one by that name,
 so an element that **moves** gets a new name and is treated as a delete plus an
 insert — not as the same element in a new place.
 
-```zig
+```zig in:gotchas-todos
 // ❌ Reorder this list and every row below the change is destroyed and rebuilt
 for (todos.items) |todo| {
     Row().children({
@@ -194,7 +213,7 @@ That last one is the surprising case. A switch that toggles an extra field into
 a form renumbers everything below it, so the submit button underneath is torn
 down and rebuilt on every toggle:
 
-```zig
+```zig in:gotchas-body
 Form(submit, .{}).children({
     if (show_details) {
         TextField(.string).end();
@@ -210,9 +229,12 @@ elements take the first tab's names, so the old elements are restyled into the
 new content instead of being built, and any transition on them animates the
 change. Give each branch's root its own id:
 
-```zig
+```zig in:gotchas-body
 Stack().id(@tagName(active_tab)).children({   // ← a name per tab
-    switch (active_tab) { ... }
+    switch (active_tab) {
+        .home => Text("Home").end(),
+        .settings => Text("Settings").end(),
+    }
 });
 ```
 
@@ -226,25 +248,91 @@ document. `.src(@src())` is a shortcut that derives one from the call site,
 which is enough when an element only needs to be distinguished from its
 siblings rather than tracked across moves.
 
-{#width-slot-gotcha}
+{#size-limits-gotcha}
 
-## `width`, `minWidth` and `maxWidth` Share One Slot
+## Size Limits Take Only `.px` and `.percent`
 
-**The Problem:** An element has one width setting. `.width`, `.minWidth` and `.maxWidth` all write it, so the last call wins. `.height`, `.minHeight` and `.maxHeight` work the same way.
-
-```zig
-// ❌ Ends up as max-width: 100% only, the 640px width is gone
-Box().width(.px(640)).maxWidth(.percent(100)).children({ ... });
-```
-
-**The Fix:** Use one of them, and write the other limit as CSS:
+`.minWidth`, `.maxWidth`, `.minHeight` and `.maxHeight` take only `.px` and `.percent` sizes; anything else is ignored, with an error in the console. They work together with `.width` and `.height`:
 
 ```zig
-// ✅ 640px wide, never wider than its container
-Box().width(.px(640)).inlineStyle("max-width: 100%", .{}).children({ ... });
+// 640px wide, never wider than its container
+Box().width(.px(640)).maxWidth(.percent(100)).children({
+    Text("Article").end();
+});
 ```
 
-`.minWidth`, `.maxWidth`, `.minHeight` and `.maxHeight` take only `.px` and `.percent` sizes; anything else is ignored, with an error in the console.
+{#class-order-gotcha}
+
+## Which Style Wins
+
+**The Problem:** An element can get its look from several places, and they don't count the same.
+
+1. What the element sets itself wins: `.padding(.all(8))`, `.background(.red)`.
+2. Then its `.style(...)`. A chained call overrides it, whether it comes before or after.
+3. Then the rules for its `.class("card")` in your own stylesheet.
+4. Vapor's defaults come last.
+
+```zig
+// ❌ .padding of .card in your stylesheet has no effect here
+Box().class("card").padding(.all(8)).children({
+    Text("Card").end();
+});
+```
+
+**The Fix:** Set a property in one place, in Zig or in the stylesheet.
+
+In an app's own Mac window, rules for a `.class` and `.inlineStyle` have no effect at all. Use the builder methods for anything that should show there. See [Mac Apps](/docs/vapor/concepts/mac-apps).
+
+{#lifecycle-gotcha}
+
+## Lifecycle Callbacks Don't Rerender
+
+**The Problem:** Vapor rerenders after an event handler, but not after `.onMount`, `.onDestroy`, `.onResize` or `Vapor.onLayout`, and not after a `Form`'s submit handler. What you change there shows up only with the next render.
+
+**The Fix:** Call `Vapor.cycle()` at the end:
+
+```zig
+var ready = false;
+
+fn mount() void {
+    ready = true;
+    Vapor.cycle(); // ✅ Without it, the page keeps saying "Loading"
+}
+
+fn render() void {
+    Box().onMount(mount, .{}).children({
+        Text(if (ready) "Ready" else "Loading").end();
+    });
+}
+```
+
+{#hook-path-gotcha}
+
+## Router Hooks Ignore Paths With a `-`
+
+**The Problem:** A hook registered with `Vapor.registerHook` for a path that contains a `-`, like `/sign-in`, never runs. There is no error.
+
+**The Fix:** Use the page's own functions instead:
+
+```zig
+pub fn init() void {
+    Vapor.Page(.{ .route = "/sign-in" }, render, left);
+}
+
+fn opened() void {
+    std.log.info("sign-in opened", .{});
+}
+
+fn left() void {
+    std.log.info("sign-in left", .{});
+}
+
+fn render() void {
+    Box().onMount(opened, .{}).children({
+        Text("Sign in").end();
+    });
+}
+```
 
 {#duration-size-gotcha}
 
@@ -252,19 +340,23 @@ Box().width(.px(640)).inlineStyle("max-width: 100%", .{}).children({ ... });
 
 **The Problem:** `.duration(ms)`, and a `.transition(...)` that names no properties, animate how an element looks: colours, opacity, shadow, corners, transform and filters. Width, height, position and spacing jump.
 
-```zig
+```zig in:gotchas-body
 // ❌ The sidebar snaps to its new width
-Stack().width(.px(if (expanded) 240 else 64)).duration(200).children({ ... });
+Stack().width(.px(if (expanded) 240 else 64)).duration(200).children({
+    Text("Menu").end();
+});
 ```
 
 **The Fix:** Name what should animate:
 
-```zig
+```zig in:gotchas-body
 // ✅ The width animates, along with the rest of the look
 Stack()
     .width(.px(if (expanded) 240 else 64))
     .transition(.{ .properties = &.{ .look, .width }, .duration = 200 })
-    .children({ ... });
+    .children({
+        Text("Menu").end();
+    });
 ```
 
 `.layout` animates every size, spacing and position property, and `.all` everything.
@@ -275,7 +367,7 @@ Stack()
 
 **The Problem:** The static generator has no screen, so `Vapor.isMobile()` answers false and every prerendered page gets the desktop branch. Phones show the desktop layout until the app loads. `.mobileDesktopPercent(...)` is decided the same way.
 
-```zig
+```zig in:gotchas-body
 // ❌ Prerendered as the desktop nav on every screen
 if (Vapor.isMobile()) {
     MobileNav.render();
@@ -286,7 +378,7 @@ if (Vapor.isMobile()) {
 
 **The Fix:** Let CSS decide, with `.showOn()`, `.hideOn()` or `.responsive()`:
 
-```zig
+```zig in:gotchas-body
 // ✅ Right on every screen, before and after the app loads
 Box().showOn(.mobile).children({
     MobileNav.render();

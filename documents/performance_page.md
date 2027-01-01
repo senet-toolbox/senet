@@ -2,99 +2,81 @@
 
 # Performance
 
-Performance, is a major concern in all of Senet. It is one of the core reasons why I chose Zig, and why I built Senet.
+Performance is a major concern in all of Senet. It is one of the core reasons why I chose Zig, and why I built Senet.
 
 {#memory-speed-runtime}
 
-## Memory, Speed, Runtime
+## Size, Speed, Memory
 
-{#memory}
+{#size}
 
-### Memory
+### Size
 
-Vapor, is highley optimized for memory usage. While A Hello World example in debug mode is 2.2MB, in release mode
-this drops down to 46kb of memory.
+What a visitor downloads is one WebAssembly file and the JS runtime. Measured with Vapor 4.6.0:
 
-**For context:**
+| File                                   | Hello World | This site |
+| -------------------------------------- | ----------- | --------- |
+| Debug wasm, while you develop          | 5.3 MB      | 11.1 MB   |
+| Built with `-Doptimize=small`          | 388 KB      | 2.3 MB    |
+| After `wasm-opt -Oz`                   | 315 KB      | 906 KB    |
+| As sent with brotli                    | 111 KB      | 269 KB    |
 
-- React + ReactDOM (minified): ~130KB
+Hello World is a page with one `Text`. The JS runtime is the same file for every app: 61 KB, or 17 KB with brotli. A second file of 20 KB loads only for apps that need it, such as those with audio, canvas or location.
 
-- Vue 3 (minified): ~110KB
+`metal vapor release` does all these steps, if `wasm-opt` and `brotli` are installed. It also names the files by their contents, so a returning visitor downloads only what changed. See [Releasing](/docs/vapor/concepts/releasing).
 
-- Svelte runtime: ~5KB
-
-- **Vapor Hello World: 46KB** ✨
-
-This documentation site, is originally 7MB, in release mode, it drops down to 150kb. a 40x reduction in memory usage.
-
-The compression ratio improves with larger applications,
-plateauing around 40x for production sites. Larger apps
-benefit more from dead code elimination and deduplication.
-
-Your own numbers depend almost entirely on what your app pulls in; icon sets and component libraries dominate. Build the wasm with `-Doptimize=ReleaseSmall`, and measure your own binary rather than trusting a headline number. A release built with `addRelease` (see Project Structure) also runs `wasm-opt` and `brotli` on the wasm when they are installed, and names the files by their contents so hosts can cache them forever.
+Your own numbers depend almost entirely on what your app pulls in; icon sets and component libraries dominate. Measure your own binary rather than trusting a headline number.
 
 {#speed-runtime}
 
 ### Speed, Runtime
 
-> ⚠️ All tests are run on a 2021 M1 MacBook M1 Pro.
+These are the figures of Vapor's own test, a board of **2,000 rows**, which is 20,000 elements:
 
-Out the gate, Vapor handles rendering **1,000 rows** in (~50-55ms), and updating in (2-3ms).
-With **10,000 rows**, (~450ms), for rendering and (2-3ms) updating.
-
-Compare this to traditional frameworks:
-
-- React: ~1000 rows **create** (~60ms), **update** (20ms).
-
-- React: ~10000 rows **create** (544ms), **update** (94ms).
-
-- Svelte: ~1000 rows **create** (50ms), **update** (17ms).
-
-- Svelte: ~10000 rows **create** (347ms), **update** (108ms).
+| What                        | Time     |
+| --------------------------- | -------- |
+| Move or delete a row        | 15-17 ms |
+| The same, styled with a stylesheet | 12-13 ms |
+| Add 1,000 rows              | 59-66 ms |
 
 This is possible because Vapor's reconciliation runs in WASM
-with linear memory, then sends a compact diff to the DOM
-rather than traversing JavaScript objects. Moreover, Vapor at runtime, compacts styles, and removes dead css.
-Resulting in a lower memory footprint, and faster rendering.
+with linear memory. It marks what changed, and the JS runtime reads only those parts, straight from that memory.
+Each style is worked out once a render, however many elements have it. See [Codex Engine](/docs/vapor/concepts/codex-engine).
+
+{#memory}
+
+### Memory
+
+The same board with 4,000 rows takes 53 MB. Each render builds its tree in frame memory, which is kept and used again. See [Memory](/docs/vapor/concepts/memory).
+
+{#your-app}
+
+## Your App
+
+- **Show fewer elements.** A long list costs for every row on the page. Show it in pages, or draw only the rows in view.
+- **Give rows an `.id()`.** Then a moved row keeps its element, instead of every row after it changing.
+- **Measure a release.** A debug build is much slower and larger.
 
 {#default-mode}
 
-## Default Mode
+## Nothing to Configure
 
-By default, Vapor, will dedupe styles, reconcile pure nodes that are dirty, remove, update, and add nodes. Without the need for
-any state management, external dependencies, configuration or build flags. The point of Vapor and Senet as a whole, is to focus on your
-application, and not build systems or configuation.
+Vapor will dedupe styles, reconcile nodes, and remove, update, and add them, without the need for
+state management, external dependencies, configuration or build flags. The point of Vapor and Senet as a whole, is to focus on your
+application, and not build systems or configuration.
+
+{#quick-builds}
+
+## Quick Builds
+
+`metal vapor run` rebuilds only what you changed. It uses Zig's own backend for that, which makes a larger file than the debug size above. See [Releasing](/docs/vapor/concepts/releasing) for how to turn it on in an older app.
 
 {#full-stack}
 
 ## The Full Stack
 
-Senet isn't just a frontend framework. Running a single
-command spins up:
+Senet isn't just a frontend framework.
 
-**Frontend (Vapor):**
-
-- 10,000+ node updates at 60fps
-
-- 20KB total bundle size
-
-- Zero-config reactivity
-
-**Backend (Reverb):**
-
-- 220K requests/second (M1 MacBook Pro)
-
-- HTTP/WebSocket support
-
-- Zero external dependencies
-
-**Database (Canopy):**
-
-- SQL and RESP protocol support
-
-- In-memory hashmap performance
-
-- Embedded or standalone modes
-
-All from one `metal release` command. No Docker, no config
-files, no dependency hell.
+- **Vapor** is the frontend.
+- **Reverb** is the backend: an HTTP and WebSocket server in Zig. See [Reverb](/docs/reverb).
+- **Metal** is the command that creates, runs and releases both. See [Metal](/docs/metal).

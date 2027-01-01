@@ -3,19 +3,19 @@
 # Routing
 
 Routing in vapor works off of the directory structure of your project using `@src()`, or hardcoded strings `/app/about`.
-to use dynamic routes, you have to either set the directory to `:slug` or use a static string, like `/app/about/:slug`.
+To use dynamic routes, you have to either set the directory to `:slug` or use a static string, like `/app/about/:slug`.
 
 When using the `@src()` union tag, the `.zig` file must be located within `routes/` directory, for example `routes/app/about/page.zig`.
 
-![diagram](/src/assets/routes.svg)
+![diagram](/documents/images/routes.svg)
 
 {#page-sample}
 
 ## Using Page()
 
 Routes should be declared once, it is common convention to either put them in the `init()` function of main.zig, or in an `init()` function within the
-`....zig` file, you are working on.
-by using the `Page` function, you can easily define your routes.
+`.zig` file you are working on.
+By using the `Page` function, you can easily define your routes.
 
 ```zig
 // /main.zig
@@ -24,10 +24,9 @@ const Vapor = @import("vapor");
 const Page = Vapor.Page;
 const Text = Vapor.Text;
 
-// Page initialization
-pub fn init() void {
-    Page(.{ .src = @src() }, render, deinit); // this will refer to "/" since we are in main.zig
-    // or
+// Called once, when the app starts
+pub export fn init() void {
+    Vapor.init(.{}); // before anything else
     Page(.{ .route = "/app/about" }, render, deinit); // this will refer to "/app/about"
 }
 
@@ -41,7 +40,7 @@ pub fn render() void {
 }
 ```
 
-Or within the `.zig` file level _("/routes/app/about/page.zig")_
+Or within the `.zig` file level (`/routes/app/about/page.zig`)
 
 ```zig
 // /routes/app/about/page.zig
@@ -66,7 +65,7 @@ pub fn render() void {
 ```
 
 `Page()` is the entry point for your routes render and deinit functions, these are called when you navigate to and from routes.
-it takes 3 arguments,
+It takes 3 arguments,
 
 - either `.{ .src = @src() }` or `.{ .route = "/..." }`
 
@@ -76,26 +75,29 @@ it takes 3 arguments,
 
 `@src()` is a builtin function that returns the current source location.
 
-Vapor takes a function approach, you need to call `Vapor.Page()` to declare your routes. or the corresponding functions within the `.zig` file.
-
-With the above example, we call our `Page(...)` function, within the `init()` function of `main.zig`. like this:
+Vapor takes a function approach: nothing is registered until you call `Vapor.Page()`. So `main.zig` has to call the `init()` of each page's file, like this:
 
 #### routes/app/about/page.zig
 
-```zig
+```zig file:routes/app/about/page.zig
 // 📁 /routes/app/about/page.zig
 const Vapor = @import("vapor");
 const Page = Vapor.Page;
+const Text = Vapor.Text;
 
 // page initialization
 pub fn init() void {
-    Page(.{ .src = @src() }, render, deinit); // this will refer to "/app/about" since we are in /routes/app/about/page.zig
+    Page(.{ .src = @src() }, render, null); // this will refer to "/app/about" since we are in /routes/app/about/page.zig
+}
+
+fn render() void {
+    Text("About").end();
 }
 ```
 
 #### main.zig
 
-```zig
+```zig file:main.zig
 // /main.zig
 const Vapor = @import("vapor");
 const AboutPage = @import("routes/app/about/page.zig");
@@ -113,10 +115,10 @@ pub export fn init() void {
 
 ## Dynamic routes
 
-A `:name` segment matches any value. Read it with `Vapor.routeParam("name")` while the page renders; it returns `?[]const u8`, valid for that render, so copy it with `Vapor.dupe` to keep it longer.
+A `:name` segment matches any value. Read it with `Vapor.routeParam("name")` while the page renders; it returns `?[]const u8`, valid for that render, so copy it with `Vapor.view.dupe` to keep it for as long as the page is open.
 Static routes win over dynamic ones at the same position (`/users/new` before `/users/:id`), and routes can nest under a dynamic segment.
 
-```zig
+```zig in:routing-pages
 pub fn init() void {
     Vapor.Page(.{ .route = "/users/new" }, NewUserPage, null);
     Vapor.Page(.{ .route = "/users/:id" }, UserPage, null);
@@ -129,6 +131,34 @@ fn UserPage() void {
 }
 ```
 
+When you build the site with `-Dgenerate=true`, each static route becomes an HTML file. A dynamic route can't, since its values aren't known yet: it is rendered in the browser from `app.html`, and your host has to serve that file for paths without a file of their own. See [Releasing](/docs/vapor/concepts/releasing).
+
+{#shared-layouts}
+
+## Layouts
+
+A layout is what pages have in common, like a header or a sidebar. Register it for a path, and it is drawn around every page under that path:
+
+```zig
+const std = @import("std");
+const Vapor = @import("vapor");
+
+pub fn init() void {
+    Vapor.registerLayout("/docs", docsLayout, .{}) catch |err| {
+        std.log.err("no layout: {any}", .{err});
+    };
+}
+
+fn docsLayout(page: *const fn () void) void {
+    Vapor.Row().size(.full).children({
+        Vapor.Text("Sidebar").end();
+        page(); // the page goes here
+    });
+}
+```
+
+See [Layouts](/docs/vapor/concepts/layout) for nested layouts and the options.
+
 {#navigation}
 
 ## Moving between pages
@@ -140,7 +170,7 @@ A `Link(.{ .url = "/docs", .aria_label = "Docs" })` moves to another page withou
 | `navigate(path)` | goes to `path` within the app, without a page load |
 | `back()` | goes back one entry in the browser history |
 | `pushPath(path)` | adds `path` to the history without navigating |
-| `redirect(url)` | leaves the app for `url`, with a full page load |
+| `redirect(url)` | leaves the app for `url`, with a full page load. In a Mac window, a path starts the app over at that page |
 | `openTab(url)` | opens `url` in a new tab |
 | `currentPath()` | the current path, e.g. `"/users/42"` |
 | `queryString()` | the query string with its leading `?`, or `null` |
@@ -180,7 +210,9 @@ A path no page matches renders a built-in not-found page: "Page not found", the 
 To replace it, register a page at `/error`. It renders for every unmatched path:
 
 ```zig
-Vapor.Page(.{ .route = "/error" }, NotFoundPage, null);
+pub fn init() void {
+    Vapor.Page(.{ .route = "/error" }, NotFoundPage, null);
+}
 
 fn NotFoundPage() void {
     Vapor.Center().size(.full).children({

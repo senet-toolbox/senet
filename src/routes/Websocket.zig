@@ -1,41 +1,39 @@
 const std = @import("std");
-const loom = @import("loom");
-const Server = @import("reverb").Server;
-const Context = @import("reverb").Context;
-const Websocket = loom.WebSocket;
+const reverb = @import("reverb");
+const Context = reverb.Context;
+const WebSocket = reverb.WebSocket;
 
-fn onConnection(ws: *Websocket) !void {
-    std.debug.print("onConnection\n", .{});
+const Config = struct {
+    port: u16 = 8080,
+    max: usize = 1024,
+    max_body_size: usize = 1024 * 1024,
+};
+
+fn onConnection(ws: *WebSocket, _: *Context) !void {
     try ws.sendText("Hello from Reverb!");
 }
 
-fn onMessage(ws: *Websocket, message: Websocket.Message) !void {
+fn onMessage(ws: *WebSocket, message: WebSocket.Message, _: *Context) !void {
     switch (message) {
         .Text => |text| {
-            std.debug.print("Text: {s}\n", .{text});
+            std.log.info("Text: {s}", .{text});
+            try ws.sendText("Got it");
         },
         .Binary => |binary| {
-            std.debug.print("Binary: {any}\n", .{binary});
+            std.log.info("{d} bytes", .{binary.len});
         },
-        .Pong => |pong| {
-            std.debug.print("Pong: {any}\n", .{pong});
-        },
-        .Close => |close| {
-            std.debug.print("Close: {any}\n", .{close});
-        },
+        .Close => std.log.info("Closed", .{}),
         else => {},
     }
-    try ws.sendText("This is onMessage send");
 }
 
 pub fn main() !void {
-    var allocator = std.heap.page_allocator;
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
 
-    var server: Server = undefined;
-    const loom_config = Server.Config{
-        .max = 1024,
-    };
-    try server.new(loom_config, &allocator, null);
+    var server: reverb.Server(Config) = undefined;
+    try server.new(.{}, arena.allocator());
+    defer server.deinit();
 
     try server.useWss(.{
         .onConnection = onConnection,

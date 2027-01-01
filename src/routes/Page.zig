@@ -1,7 +1,6 @@
 const std = @import("std");
 const Vapor = @import("vapor");
 const Navbar = @import("../components/Navbar.zig");
-const Signal = Vapor.Signal;
 const Style = Vapor.Style;
 const Custom = @import("../components/Custom.zig");
 const root = @import("../main.zig");
@@ -143,7 +142,6 @@ fn sumF64(items: []const f64) f64 {
 
 var counter: i32 = 0;
 var highlighter: SyntaxHighlighter = undefined;
-var form_highlighter: SyntaxHighlighter = undefined;
 var reverb_highlighter: SyntaxHighlighter = undefined;
 var reverb_middleware_highlighter: SyntaxHighlighter = undefined;
 var canopy_highlighter: SyntaxHighlighter = undefined;
@@ -243,7 +241,6 @@ pub fn sample() void {
 var performance_monitor: PerformanceMonitor = undefined;
 
 const fetch = Vapor.Fetch.Request.fetch;
-var current_fetch: ?*Vapor.Fetch.Request = null;
 pub fn init() void {
     const allocator = Vapor.persist.arena();
 
@@ -251,11 +248,6 @@ pub fn init() void {
     highlighter.use_cpy_btn = false;
     highlighter.scrolling_enabled = true;
     highlighter.parse(@embedFile("Component.zig")) catch unreachable;
-
-    form_highlighter = SyntaxHighlighter.init(allocator);
-    form_highlighter.use_cpy_btn = false;
-    form_highlighter.scrolling_enabled = true;
-    form_highlighter.parse(@embedFile("Form.zig")) catch unreachable;
 
     reverb_highlighter = SyntaxHighlighter.init(allocator);
     reverb_highlighter.use_cpy_btn = false;
@@ -275,39 +267,18 @@ pub fn init() void {
     complex_form_highlighter = SyntaxHighlighter.init(allocator);
     complex_form_highlighter.use_cpy_btn = false;
     complex_form_highlighter.scrolling_enabled = true;
+    complex_form_highlighter.parse(@embedFile("VaporizeComplexForm.zig")) catch unreachable;
 
     react_form_highlighter_modern = SyntaxHighlighter.init(allocator);
     react_form_highlighter_modern.use_cpy_btn = false;
     react_form_highlighter_modern.scrolling_enabled = true;
 
-    current_fetch = fetch("/zig/VaporizeComplexForm.zig", .{ .method = .GET });
-    current_fetch.?.handle(handlePageForm, .{});
     fetch("/tsx/ReactComplexFormModern.tsx", .{ .method = .GET }).handle(handlePageReactFormModern, .{});
 
     ComplexForm.init();
     // login_form.compile() catch unreachable;
     // _ = Vapor.lib.runOnAnimationFrame(std.log.info, .{ "hello", .{} });
-    // performance_monitor.startMonitoring();
-    // Vapor.lib.onCommitCtx(measureTotalRenderTime, .{Vapor.lib.nowMs()});
     Vapor.Page(.{ .route = "/" }, render, null);
-}
-
-var totalRenderTime: f64 = 0;
-fn measureTotalRenderTime(time: f64) void {
-    const currentTime = Vapor.lib.nowMs();
-    totalRenderTime = currentTime - time;
-}
-
-fn handlePageForm(resp: Vapor.Fetch.Result) void {
-    switch (resp) {
-        .ok => |data| {
-            complex_form_highlighter.parse(data.body) catch unreachable;
-        },
-        .err => |err| {
-            Vapor.print(.err, "Failed to fetch: {s}", .{err.message});
-            return;
-        },
-    }
 }
 
 fn handlePageReactFormModern(resp: Vapor.Fetch.Result) void {
@@ -334,11 +305,11 @@ const blocks: []const struct { title: []const u8, description: []const u8 } = &.
     },
     .{
         .title = "Reverb",
-        .description = "Is a simple, yet powerful, backend framework for Zig. Zero runtime allocations, High performance, Express like.",
+        .description = "Is a simple, yet powerful, backend framework for Zig. Express like routes, middleware, and websockets.",
     },
     .{
         .title = "Metal",
-        .description = "Metal a full featured cli tool for deploying, building, and managing Senet Applications.",
+        .description = "Is a full featured cli tool for creating, running, building, and releasing Senet Applications.",
     },
     // .{
     //     .title = "Assembler",
@@ -559,7 +530,7 @@ pub fn render() void {
                         .font_family = "IBM Plex Mono,monospace",
                     }).end();
 
-                    Text(".transform = .direction_scale(.down, .px(4), 1.05), .border = .simple(.palette(.tint)))").style(&.{
+                    Text(".transform = .directionScale(.down, 4, 1.05), .border = .thin(.palette(.tint))").style(&.{
                         .position = .{ .type = .absolute, .left = .percent(36), .bottom = .percent(-4) },
                         .visual = .font(12, 500, .hex("#6f6f6f")),
                         .font_family = "IBM Plex Mono,monospace",
@@ -571,7 +542,7 @@ pub fn render() void {
                         .margin = .{ .top = 64 },
                         .layout = .center,
                     }).children({
-                        TextFmt("codex-engine rendered in {d:.2}ms", .{totalRenderTime}).style(&.{
+                        Text("rendered by the codex-engine").style(&.{
                             .layout = .center,
                             .visual = .font(12, 500, .hex("#6f6f6f")),
                         }).end();
@@ -607,7 +578,7 @@ pub fn render() void {
                         })).end();
                         Html(
                             \\<strong style="color: rgb(var(--tint))">Out of the Box</strong> production defaults, and
-                            \\<strong style="color: rgb(var(--text_color))"><i>+100 UI Components</i></strong>.
+                            \\<strong style="color: rgb(var(--text_color))"><i>ready-made UI components</i></strong>.
                         ).style(&Styles.body_text.merge(.{
                             .layout = .center,
                             .visual = .font(20, 500, .palette(.text_color)),
@@ -618,12 +589,12 @@ pub fn render() void {
                         .child_gap = 20,
                         .layout = .center,
                     }).children({
-                        Link(.{ .url = "/huh", .aria_label = "what is tether?" })
+                        Link(.{ .url = "/huh", .aria_label = "what is senet?" })
                             .style(&link_style.style(.light))
                             .children({
                             Text("Huh?").style(&link_style.text(.light)).end();
                         });
-                        Link(.{ .url = "/install", .aria_label = "download page for tether" }).style(&link_style.style(.dark).merge(.{
+                        Link(.{ .url = "/install", .aria_label = "install senet" }).style(&link_style.style(.dark).merge(.{
                             .interactive = .{ .hover = .{ .background = .palette(.tint), .transform = .scale(), .text_color = .palette(.background) } },
                         })).children({
                             Text("Install").style(&link_style.text(.dark)).end();
@@ -657,7 +628,7 @@ pub fn render() void {
                         // Text("version 1.0.0").style(&.{
                         //     .visual = .{ .font_size = 20, .font_weight = 300 },
                         // }).end();
-                        TextFmt("codex-engine rendered in {d:.2}ms", .{totalRenderTime}).style(&.{
+                        Text("rendered by the codex-engine").style(&.{
                             .layout = .center,
                             .visual = .font(12, 500, .hex("#6f6f6f")),
                         }).end();
@@ -695,10 +666,10 @@ pub fn render() void {
                         .layout = .center,
                         .size = .hw(.px(100), .percent(100)),
                     }).children({
-                        Link(.{ .url = "/huh", .aria_label = "what is tether?" }).style(&link_style.style(.dark)).children({
+                        Link(.{ .url = "/huh", .aria_label = "what is senet?" }).style(&link_style.style(.dark)).children({
                             Text("Huh?").style(&link_style.text(.dark)).end();
                         });
-                        Link(.{ .url = "/download", .aria_label = "download page for tether" }).style(&link_style.style(.light)).children({
+                        Link(.{ .url = "/install", .aria_label = "install senet" }).style(&link_style.style(.light)).children({
                             Text("Install").style(&link_style.text(.light)).end();
                             Icon(.cloud_download_fill).style(&link_style.text(.light)).end();
                         });
@@ -757,10 +728,10 @@ pub fn render() void {
                     \\<i style="color: rgb(var(--tint))"><code>arrays</code></i>, or even
                     \\<i style="color: rgb(var(--tint))"><code>markdown</code></i>.
                 ).style(&Styles.body_text).end();
-                Text("Vaporization cuts, down on boilerplate, and repetition.")
+                Text("Vaporization cuts down on boilerplate, and repetition.")
                     .font(16, 300, .palette(.text_color))
                     .end();
-                Text("Vaporizing structs returns forms with, error handling, tooltips, and validations.")
+                Text("Vaporizing structs returns forms with error handling, tooltips, and validations.")
                     .font(16, 300, .palette(.text_color))
                     .end();
             });
@@ -819,7 +790,7 @@ pub fn render() void {
                     Text("~560 Lines")
                         .font(20, 700, .palette(.text_color)).end();
 
-                    CodeRow(&react_form_highlighter_modern, "react-hook-zod-shad.zig");
+                    CodeRow(&react_form_highlighter_modern, "react-hook-zod-shad.tsx");
                 });
             });
         });
@@ -870,7 +841,7 @@ pub fn render() void {
                         });
                         Button(switchVideo, .{Videos.kanban})
                             .children({
-                            Text("{kanan.zig}")
+                            Text("{kanban.zig}")
                                 .hoverText(.hex("#6f6f6f"))
                                 .font(18, 300, if (Videos.kanban != active_video) .transparentize(.hex("#6f6f6f"), 0.7) else .palette(.tint)).end();
                         });
@@ -954,7 +925,7 @@ pub fn render() void {
                     .border = .vertical(1, .palette(.border_color_light)),
                 },
             }).children({
-                Text(".width(.percent(100)).padding(.tb(64, 64)).layout(.x_even).border(.top(.hex(\"#E4E4E4\")))").style(&.{
+                Text(".width(.percent(100)).padding(.vertical(64)).layout(.x_even).border(.top(1, .hex(\"#E4E4E4\")))").style(&.{
                     .position = .{ .type = .absolute, .left = .percent(1), .top = .percent(1) },
                     .visual = .font(12, 500, .hex("#6f6f6f")),
                     .font_family = "IBM Plex Mono,monospace",
@@ -986,7 +957,7 @@ pub fn render() void {
             .child_gap = 16,
             .position = .relative,
         }).children({
-            Text(".dots(0.5, 8, .black).shadow(.card(.black))").style(&.{
+            Text(".layer(.dot(0.5, 8, .black)).shadow(.card(.black))").style(&.{
                 .position = .br(.px(-60), .percent(1), .absolute),
                 .visual = .font(12, 500, .hex("#6f6f6f")),
                 .font_family = "IBM Plex Mono,monospace",
@@ -1100,7 +1071,7 @@ pub fn render() void {
                             .font(if (Vapor.isMobile()) 32 else 64, 700, .palette(.text_color))
                             .end();
                         Html(
-                            \\Send data to client, and database with one liners. Automatic handling of errors, middleware, and more.
+                            \\Read a request, and answer it, with one liners. Middleware returns what runs next.
                         ).style(&Styles.body_text).end();
                     });
                 });
@@ -1139,7 +1110,7 @@ pub fn render() void {
                                 \\Setup websockets with ease, and use them to communicate with anyone.
                             ).style(&Styles.body_text).end();
                             Html(
-                                \\<strong>Senet</strong> has a built-in WebSocket server.
+                                \\<strong>Reverb</strong> has a built-in WebSocket server.
                             ).style(&Styles.body_text).end();
                             Html(
                                 \\<strong>Vapor</strong> also has a built-in WebSocket client.
@@ -1164,7 +1135,7 @@ pub fn render() void {
                                 \\Setup websockets with ease, and use them to communicate with anyone.
                             ).style(&Styles.body_text).end();
                             Html(
-                                \\<strong>Senet</strong> has a built-in WebSocket server.
+                                \\<strong>Reverb</strong> has a built-in WebSocket server.
                             ).style(&Styles.body_text).end();
                             Html(
                                 \\<strong>Vapor</strong> also has a built-in WebSocket client.
@@ -1219,7 +1190,7 @@ pub fn render() void {
             }).children({
                 Text("Community").font(18, 100, .white).end();
                 Stack().style(&.{ .child_gap = 16, .size = .hw(.mobileDesktopPercent(100, 50), .percent(100)) }).children({
-                    RedirectLink(.{ .url = "https://github.com/senet-toolbox", .aria_label = "github page of tether" }).style(&.{
+                    RedirectLink(.{ .url = "https://github.com/senet-toolbox", .aria_label = "github page of senet" }).style(&.{
                         .visual = .{ .text_color = .white, .text_decoration = .none },
                     }).children({
                         Text("Github").hover(.{ .text_decoration = .underline }).duration(100).style(&Styles.muted_text).end();

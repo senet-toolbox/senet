@@ -1,16 +1,23 @@
 const std = @import("std");
-const Reverb = @import("reverb");
+const reverb = @import("reverb");
 
-fn ping(ctx: *Reverb.Context) !void {
+const Config = struct {
+    port: u16 = 8080,
+    max: usize = 1024, // connections
+    max_body_size: usize = 1024 * 1024,
+};
+
+fn ping(ctx: *reverb.Context) !void {
     try ctx.STRING("Hello World!");
 }
 
 pub fn main() !void {
-    var gpa: std.heap.DebugAllocator(.{}) = .init();
-    defer if (gpa.deinit() != .ok) @panic("Memmory leak...");
-    const allocator = gpa.allocator();
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
 
-    const server = .new(.{}, allocator);
+    var server: reverb.Server(Config) = undefined;
+    try server.new(.{}, arena.allocator());
+    defer server.deinit();
 
     try server.get("/", ping, &.{});
 

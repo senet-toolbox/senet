@@ -1,6 +1,5 @@
 const std = @import("std");
 const Vapor = @import("vapor");
-const Signal = Vapor.Signal;
 const Style = Vapor.Style;
 const Row = Vapor.Row;
 const Text = Vapor.Text;
@@ -112,13 +111,13 @@ pub fn render() void {
         });
         code_snippet("curl https://raw.githubusercontent.com/tristanisham/zvm/master/install.sh | bash");
 
-        Text("Install Zig & ZLS via ZVM").font(18, 700, .palette(.text_color)).end();
+        Text("Install Zig 0.17.0 & ZLS via ZVM").font(18, 700, .palette(.text_color)).end();
 
-        code_snippet("zvm i --zls master");
+        code_snippet("zvm i --zls 0.17.0");
 
         Text("Metal Install").font(18, 700, .palette(.text_color)).end();
         code_snippet("curl -sSL https://raw.githubusercontent.com/senet-toolbox/metal/main/install.sh | bash");
-        code_snippet("metal create vapor myapp");
+        code_snippet("metal vapor create my-app");
         code_snippet("cd my-app && metal vapor run");
     });
 }

@@ -16,6 +16,7 @@ else it needs is said after the word `zig`, where readers do not see it:
     ```zig file:a/B.zig the sample is that file, for other samples of the same
                         document to `@import`; file:main.zig is next to them
     ```zig build        a build.zig: `@import("vapor")` is vapor's build.zig
+    ```zig web          in documents/reverb: a sample for vapor, not reverb
     ```zig fails        must NOT compile (the document shows a mistake)
 
 Labels combine: ```zig fails in:name. A block with `test "..."` in it is
@@ -45,6 +46,7 @@ class Sample:
         self.doc, self.line, self.code = doc, line, code
         self.fails = "fails" in labels
         self.build = "build" in labels
+        self.web = "web" in labels
         self.context = next((l[3:] for l in labels if l.startswith("in:")), None)
         self.file = next((l[5:] for l in labels if l.startswith("file:")), None)
         self.test = re.search(r'^\s*test\b.*\{', code, re.M) is not None
@@ -56,7 +58,7 @@ class Sample:
 
     @property
     def group(self):
-        if self.doc.startswith("reverb/"):
+        if self.doc.startswith("reverb/") and not (self.web or self.build):
             return "reverb"
         return "build" if self.build else "native" if self.test else "web"
 
@@ -72,7 +74,7 @@ def samples_in(path, doc):
                 end += 1
             words = m[1].split()
             if words and words[0] == "zig":
-                unknown = [w for w in words[1:] if w not in ("fails", "build") and not w.startswith(("in:", "file:"))]
+                unknown = [w for w in words[1:] if w not in ("fails", "build", "web") and not w.startswith(("in:", "file:"))]
                 if unknown:
                     sys.exit(f"{doc}:{i + 1}: unknown label {unknown[0]}")
                 yield Sample(doc, i + 1, words[1:], "\n".join(lines[i + 1 : end]))
@@ -86,6 +88,17 @@ def ast_errors(source):
 
 
 DECL = re.compile(r'^(?:pub )?(?:export )?(?:inline )?(?:fn|const|var|threadlocal var) (\w+|@"[^"]+")', re.M)
+
+
+def top_level(text):
+    """The lines outside every `{ }`: a sample's locals are not declarations."""
+    depth, lines = 0, []
+    for line in text.split("\n"):
+        if depth == 0:
+            lines.append(line)
+        bare = re.sub(r"'(?:\\.|[^'\\])'|\"(?:\\.|[^\"\\])*\"|//.*|\\\\.*", "", line)
+        depth += bare.count("{") - bare.count("}")
+    return "\n".join(lines)
 
 
 def generate(sample, public, library):
@@ -111,7 +124,7 @@ def generate(sample, public, library):
             inner = code + "".join(f"\n_ = &{d};" for d in discards)
             text = f"{before}{inner}\n{after}"
             # Everything a file declares must be used for Zig to check it.
-            names = [] if sample.test else dict.fromkeys(DECL.findall(text))
+            names = [] if sample.test else dict.fromkeys(DECL.findall(top_level(text)))
             refs = "".join(f" _ = &{n};" for n in names if n not in ("std_options",))
             head = " ".join(f"const {n} = {v};" for n, v in imports.items())
             source = f"{head}\n{text}\npub fn sampleRefs() void {{{refs}}}\n"
@@ -159,8 +172,12 @@ def root_for(samples):
 def compile_group(out, group, samples, args):
     root = os.path.join(out, group + ".zig")
     text = root_for(samples)
-    if group == "native":
+    if group in ("native", "reverb"):
         text += "test { " + " ".join(f'_ = @import("{s.dir}/{s.name}");' for s in samples) + " }\n"
+    if group == "build":
+        # What `zig build` gives `b.dependency` to look packages up in.
+        text += "pub const dependencies = struct {\n    pub const packages = struct {};\n"
+        text += "    pub const root_deps: []const struct { []const u8, []const u8 } = &.{};\n};\n"
     write(root, text)
     if group == "reverb":
         package = os.path.join(out, "reverb-package")
@@ -187,7 +204,7 @@ REVERB_BUILD = """const std = @import("std");
 pub fn build(b: *std.Build) void {
     const root = b.option([]const u8, "root", "the samples") orelse return;
     const reverb = b.dependency("reverb", .{ .target = b.graph.host, .optimize = .debug });
-    const object = b.addObject(.{ .name = "samples", .root_module = b.createModule(.{
+    const object = b.addTest(.{ .name = "samples", .root_module = b.createModule(.{
         .root_source_file = .{ .cwd_relative = root },
         .target = b.graph.host,
         .optimize = .debug,

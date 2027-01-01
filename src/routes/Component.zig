@@ -1,5 +1,7 @@
 // All normal Zig code
 const Vapor = @import("vapor");
+const Button = Vapor.Button;
+const Text = Vapor.Text;
 
 // No useState gymnastics
 var counter: i32 = 0;
@@ -18,7 +20,7 @@ pub fn ButtonComponent() void {
 
     Text(counter).font(24, 700, .blue).end();
 
-    Button(decrement, .{}).hoverScale().border(.simple).children({
+    Button(decrement, .{}).hoverScale().border(.thin(.black)).children({
         Text("-").bold().end();
     });
 }

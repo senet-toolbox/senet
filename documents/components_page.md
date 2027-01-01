@@ -4,7 +4,7 @@
 
 Components are reusable pieces of UI. In Vapor, a component is just a Zig file with a `render()` function—no special syntax, no decorators, no magic.
 
-```zig
+```zig file:components/Greeting.zig
 // components/Greeting.zig
 const Vapor = @import("vapor");
 const Text = Vapor.Text;
@@ -15,7 +15,7 @@ pub fn render() void {
 ```
 
 ```zig
-// Use it anywhere
+// Use it anywhere, here in main.zig
 const Greeting = @import("components/Greeting.zig");
 
 fn render() void {
@@ -41,7 +41,7 @@ Global Components take no reference to themselves, and instead just operate on t
 
 ⚠️ All instances of a Global Component share the same variables. If you need independent state, use Instance or Function components instead.
 
-```zig
+```zig file:components/Counter.zig
 const std = @import("std");
 const Vapor = @import("vapor");
 const Row = Vapor.Row;
@@ -65,7 +65,7 @@ pub fn render() void {
             Text("-").fontSize(18).end();
         });
 
-        Text(count).font(24, 700, .palette(.text_color)).end();
+        Text(count).font(24, 700, .palette(.text)).end();
 
         Button(increment, .{}).children({
             Text("+").fontSize(18).end();
@@ -74,10 +74,11 @@ pub fn render() void {
 }
 ```
 
-```zig
+```zig file:routes/about/Page.zig
 // Render in /routes/about/Page.zig
 const Vapor = @import("vapor");
-const Counter = @import("components/Counter.zig");
+const Page = Vapor.Page;
+const Counter = @import("../../components/Counter.zig");
 
 pub fn init() void {
     Page(.{ .src = @src() }, render, null);
@@ -88,10 +89,11 @@ fn render() void {
 }
 ```
 
-```zig
+```zig file:routes/contact/Page.zig
 // Render in /routes/contact/Page.zig
 const Vapor = @import("vapor");
-const Counter = @import("components/Counter.zig");
+const Page = Vapor.Page;
+const Counter = @import("../../components/Counter.zig");
 
 pub fn init() void {
     Page(.{ .src = @src() }, render, null);
@@ -118,7 +120,7 @@ Instance components, do reference themselves, they are akin to classes in other 
 We use these when we want to create multiple instances of the same component, with different data. For example a counter component that has the same styling, but we want
 to have separate `count` data.
 
-```zig
+```zig file:instance/components/Counter.zig
 const std = @import("std");
 const Vapor = @import("vapor");
 const Allocator = std.mem.Allocator;
@@ -147,7 +149,7 @@ pub fn render(counter: *Counter) void {
             Text("-").fontSize(18).end();
         });
 
-        Text(counter.count).font(24, 700, .palette(.text_color)).end();
+        Text(counter.count).font(24, 700, .palette(.text)).end();
 
         Button(increment, .{counter}).children({
             Text("+").fontSize(18).end();
@@ -156,10 +158,11 @@ pub fn render(counter: *Counter) void {
 }
 ```
 
-```zig
+```zig file:instance/routes/about/Page.zig
 // Render in /routes/about/Page.zig
 const Vapor = @import("vapor");
-const Counter = @import("components/Counter.zig");
+const Page = Vapor.Page;
+const Counter = @import("../../components/Counter.zig");
 
 var i32_counter: Counter = .{};
 pub fn init() void {
@@ -171,10 +174,11 @@ fn render() void {
 }
 ```
 
-```zig
+```zig file:instance/routes/contact/Page.zig
 // Render in /routes/contact/Page.zig
 const Vapor = @import("vapor");
-const Counter = @import("components/Counter.zig");
+const Page = Vapor.Page;
+const Counter = @import("../../components/Counter.zig");
 
 var i32_counter: Counter = .{};
 pub fn init() void {
@@ -193,6 +197,10 @@ fn render() void {
 ##### Now they are different instances of the same component, with different data.
 
 Incrementing one, will not affect the other.
+
+⚠️ If you render a list of components, and items can be added, removed or reordered, give each one a stable id with `.id()`. See [Gotchas](/docs/vapor/concepts/gotchas).
+
+If a component needs to set something up when it appears on the page, or clean up when it leaves, use the [lifecycle hooks](/docs/vapor/concepts/hooks).
 
 {#function-components}
 
@@ -213,9 +221,10 @@ For example, we can use `comptime` to generate a `Counter` for various value typ
 
 A Function Component is a function that returns a `type`. Each distinct instantiation — a unique combination of arguments — produces its own type with its own local variables.
 
-```zig
+```zig file:function/components/Counter.zig
 const Vapor = @import("vapor");
 const Row = Vapor.Row;
+const Text = Vapor.Text;
 const Button = Vapor.Button;
 
 pub fn Counter(comptime T: type, initial_value: T) type {
@@ -236,7 +245,7 @@ pub fn Counter(comptime T: type, initial_value: T) type {
                     Text("-").fontSize(18).end();
                 });
 
-                Text(count).font(24, 700, .palette(.text_color)).end();
+                Text(count).font(24, 700, .palette(.text)).end();
 
                 Button(increment, .{}).children({
                     Text("+").fontSize(18).end();
@@ -247,10 +256,11 @@ pub fn Counter(comptime T: type, initial_value: T) type {
 }
 ```
 
-```zig
+```zig file:function/routes/about/Page.zig
 // Render in /routes/about/Page.zig
 const Vapor = @import("vapor");
-const Counter = @import("components/Counter.zig");
+const Page = Vapor.Page;
+const Counter = @import("../../components/Counter.zig").Counter;
 
 const i32_counter = Counter(i32, -1);
 pub fn init() void {
@@ -262,10 +272,11 @@ fn render() void {
 }
 ```
 
-```zig
+```zig file:function/routes/contact/Page.zig
 // Render in /routes/contact/Page.zig
 const Vapor = @import("vapor");
-const Counter = @import("components/Counter.zig");
+const Page = Vapor.Page;
+const Counter = @import("../../components/Counter.zig").Counter;
 
 const u32_counter = Counter(u32, 1);
 pub fn init() void {
@@ -296,6 +307,7 @@ fn render() void {
 ```zig
 const Vapor = @import("vapor");
 const Row = Vapor.Row;
+const Text = Vapor.Text;
 const Button = Vapor.Button;
 
 pub fn Counter(comptime T: type, initial_value: T, multiplier: T) type {
@@ -316,7 +328,7 @@ pub fn Counter(comptime T: type, initial_value: T, multiplier: T) type {
                     Text("-").fontSize(18).end();
                 });
 
-                Text(count).font(24, 700, .palette(.text_color)).end();
+                Text(count).font(24, 700, .palette(.text)).end();
 
                 Button(multiPos, .{multiplier}).children({
                     Text("+").fontSize(18).end();
@@ -386,38 +398,25 @@ The rendering system uses a virtual DOM approach with the following features:
 
 6. **Selective Updates**: Only updates nodes that have changed
 
-![Diagram](/src/assets/tree.svg)
+![Diagram](/documents/images/tree.svg)
 
 Vapor runs the entire render cycle, on every state change. Vapor generates a Virtual Tree (DOM),
 and then reconciles the differences between the old and new tree.
 
-This is done in a single pass, and is extremely fast, even with large trees. Vapor can rerender a total of **10,000 nodes** in just **12ms** on a 2021 M1 MacBook Pro.
-**At 80FPS.** This includes the time to update the DOM, and the time to render the UI.
+This is fast, even with large trees. These are the numbers from the changelog of vapor 4.5.1, for a board of **2,000 rows** (20,000 elements):
 
-##### After reconciliation, Vapor spits out an array of nodes:
+- Moving or deleting a row takes **15-17 ms** when the page is styled with vapor's own styles, and **12-13 ms** with a stylesheet.
+- Adding 1,000 rows takes **59-66 ms**.
 
-1. An array of nodes that need to be **removed**
+##### During reconciliation, Vapor marks the nodes:
 
-2. An array of nodes that need to be **added**
+1. Nodes that need to be **removed**
 
-3. An array of nodes that need to be **updated**
+2. Nodes that need to be **added**
 
-These are then applied to the DOM **granularly** for minimal overhead.
+3. Nodes that need to be **updated**
 
-We can access these via the following commands:
-
-```zig
-const dirty_nodes = Vapor.lib.dirty_nodes;
-const added_nodes = Vapor.lib.added_nodes;
-
-for (dirty_nodes.items) |node| {
-    // Do something with the dirty node
-}
-
-// Removals are queued separately, so their exit animations can run before
-// the node leaves the DOM.
-const removal_count = Vapor.Animation.removalCount();
-```
+Only these are then applied to the DOM.
 
 #### How it's different
 
@@ -430,6 +429,6 @@ only which elements display it.
 
 ## Performance
 
-Instead of traversing the entire tree in the JS or native code side, we loop through the arrays of nodes and update those only.
+The JS runtime walks the new tree once, skips the parts that a render left alone, and touches the DOM only for the marked nodes.
 
-This gives us both the power and control of reconcilation, and virtualization, but also the speed of native code, and simple looping mechanics.
+This gives us the control of reconciliation, and the speed of native code.

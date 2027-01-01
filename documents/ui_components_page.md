@@ -12,13 +12,11 @@
 
 ### Installation
 
-```bash
-zig fetch --save=opaque_ui https://github.com/senet-toolbox/opaque/archive/refs/tags/v0.1.24.tar.gz
-```
+%zig fetch --save=opaque_ui "git+https://github.com/senet-toolbox/opaque#v0.1.30"
 
-opaque-ui v0.1.24 is built on vapor 3.11.0. In `build.zig`, give it your app's `vapor`, `theme` and `config` modules, then import it:
+opaque-ui v0.1.30 needs Zig 0.17.0. In `build.zig`, give it your app's `vapor`, `theme` and `config` modules, then import it:
 
-```zig
+```zig build in:opaque-build
 const opaque_ui = b.dependency("opaque_ui", .{
     .target = target,
     .optimize = optimize,
@@ -46,14 +44,10 @@ const Accordion = Opaque.Accordion;
 const Alert = Opaque.Alert;
 const Sheet = Opaque.Sheet;
 const Toast = Opaque.Toast;
-const Tooltip = Opaque.Tooltip;
 const ComboBox = Opaque.ComboBox;
 const ComboBoxDialog = Opaque.ComboBoxDialog;
-const CommandPalette = Opaque.CommandPalette;
 const Switch = Opaque.Switch;
-const Group = Opaque.Group;
 const Tabs = Opaque.Tabs;
-const Button = Opaque.Button;
 const Menu = Opaque.Menu;
 const Avatar = Opaque.Avatar;
 const Badge = Opaque.Badge;
@@ -64,6 +58,25 @@ const Segmented = Opaque.Segmented;
 const CodeInput = Opaque.CodeInput;
 const Focus = Opaque.Focus;
 ```
+
+The samples below also use Vapor's own `Box`, `Row`, `Stack`, `Text` and `Button`.
+
+{#theme-icons-fonts}
+
+### Theme, Icons and Fonts
+
+The components take their colours and icons from your app. A new app has fewer than they need, so add these to `ThemeTokens` and `Colors` in `Theme.zig`:
+
+```text
+background          text                  text_color          text_muted
+tint                border_color          border_color_light  highlight_color
+icon_color          disabled              grid_color          alternate_background
+code_*              (the code components: JsonEditor and others)
+```
+
+And add the icons to `IconTokens` in `config.zig`. The compiler names each token that is missing. Opaque's [check](https://github.com/senet-toolbox/opaque/tree/v0.1.30/check) folder has a `theme.zig` and a `config.zig` with all of them, to copy from. The icons in the samples below, such as `.trash`, must be in your `config.zig` too. See [Theme and Icons](/docs/vapor/concepts/theme-and-icons).
+
+The fonts are Montserrat, IBM Plex Sans, IBM Plex Mono and DM Mono. Load them with `Vapor.setFonts`, or the browser shows its own font.
 
 ### Initialization
 
@@ -78,8 +91,8 @@ pub export fn init() void {
     Opaque.OverlayManager.init();
 
     // Or initialize specific components
-    Field.new();
-    Toast.new();
+    Opaque.Field.new();
+    Opaque.Toast.new();
     // etc.
 }
 ```
@@ -95,6 +108,8 @@ Type-safe dropdown: pick one value from a list. For a list of actions, use a Men
 ### Basic Usage
 
 ```zig
+const Select = Opaque.Select;
+
 const Status = enum { pending, success, err };
 
 var status_select: Select(Status) = undefined;
@@ -122,7 +137,7 @@ fn render() void {
 
 ### With Default Value
 
-```zig
+```zig in:opaque-select
 fn init() void {
     status_select = .fromItems(&options);
     status_select.default(.{ .value = Status.pending, .label = "Pending" });
@@ -131,7 +146,7 @@ fn init() void {
 
 ### Select Item Structure
 
-```zig
+```text
 pub const Item = struct {
     value: T,                              // The actual value
     label: []const u8,                     // Display text
@@ -153,6 +168,9 @@ pub const Item = struct {
 | `.default(item)`         | Pick the item with that label, without calling on_select |
 | `.selectedValue()`       | The picked value, or null                                |
 | `.selectedItem()`        | The picked item, or null                                 |
+| `.resetColumns(items)`   | Replace the items                                        |
+
+Picking the chosen item again clears the choice, and `on_select` is called for that too. Check `.selectedValue()` there. `trigger_label` names the button for screen readers.
 
 ---
 
@@ -165,6 +183,10 @@ Data table with sorting, filtering, pagination, and actions.
 ### Basic Table
 
 ```zig
+const Table = Opaque.Table;
+const Column = Opaque.Column;
+const Action = Opaque.Action;
+
 const Data = struct {
     id: usize,              // REQUIRED: Table needs an 'id' field
     status: Status,
@@ -185,7 +207,7 @@ const columns = [_]Column(Data){
         .title = "Email",
         .key = "email",
         .width = 100,
-        .sort = .asc,       // Enable sorting
+        .sort = .asc,       // Enable sorting, ascending first
         .search = true,     // Enable text search
     },
     Column(Data){
@@ -211,7 +233,7 @@ const MyTable = Table(Data, &columns, .{
 });
 
 var table: MyTable = undefined;
-var data: []Data = // your data array
+var data: []Data = &.{}; // your rows
 
 fn init() void {
     table.init(data);
@@ -229,18 +251,20 @@ fn render() void {
 
 ### Column Configuration
 
-```zig
+```text
 pub const Column = struct {
     title: []const u8,                     // Column header
     key: []const u8,                       // Field name in struct
     width: ?f32 = null,                    // In px; null uses style.column_width
     alignment: ?Align = .none,             // Text alignment
-    sort: ?Sort = null,                    // .asc, .desc, or null
+    sort: ?Sort = null,                    // Order of the first click: .asc, .desc, or null
     render: ?*const fn (*T) void = null,   // Custom cell renderer
     search: bool = false,                  // Enable text search
     filter: bool = false,                  // Enable enum filtering
 };
 ```
+
+The rows keep the order of your slice until the first click on a heading.
 
 ### Table Methods
 
@@ -290,6 +314,8 @@ Bar, line, area, scatter, pie and donut charts, with legends, zoom and reference
 ### Basic Chart
 
 ```zig
+const Chart = Opaque.Chart;
+
 var chart: Chart = undefined;
 
 fn init() void {
@@ -315,7 +341,7 @@ fn init() void {
         .{ .x = 5, .y = 45 },
     };
 
-    chart.addSeries(.bar, "Sales", &sales, .{ .color = .palette(.chart_bar_color) }) catch unreachable;
+    chart.addSeries(.bar, "Sales", &sales, .{ .color = .palette(.text) }) catch unreachable;
     chart.addSeries(.line_smooth, "Costs", &costs, .{ .color = .palette(.tint) }) catch unreachable;
 
     chart.xAxis(.{ .label = "Month", .tick_count = 6 });
@@ -331,7 +357,7 @@ fn render() void {
 
 ### Update Chart Data
 
-```zig
+```zig in:opaque-chart
 fn updateData() void {
     const new_sales = [_]Chart.Point{
         .{ .x = 1, .y = 40 },
@@ -351,6 +377,34 @@ fn updateData() void {
     });
 }
 ```
+
+### Reference Lines, Zoom and Labels
+
+Add a line or a band before `build`:
+
+```zig in:opaque-chart-init
+chart = Chart.init(Vapor.arena(.persist), .{
+    .zoom = .xy,                   // .x (default), .xy or .none
+    .empty_text = "No sales yet",  // Shown when there are no points
+    .tooltip_total = true,         // A Total row in the tooltip
+    .animate = false,              // No fade when it first shows
+});
+
+// A line at 80, and a band from 20 to 40
+try chart.reference(.{ .value = 80, .label = "Target" });
+try chart.reference(.{ .value = 20, .to = 40, .label = "Normal" });
+
+// Writes the labels of the axis, and the values in the tooltip
+chart.yAxis(.{ .formatter = dollars });
+```
+
+```zig
+fn dollars(value: f64, buf: []u8) []const u8 {
+    return std.fmt.bufPrint(buf, "${d:.0}", .{value}) catch "";
+}
+```
+
+Drag over the plot to zoom. `.axis = .x` puts a reference at an x value.
 
 ### Series Types
 
@@ -377,6 +431,8 @@ Form input field with floating labels and validation.
 ### Basic Usage
 
 ```zig
+const Field = Opaque.Field;
+
 var email: []const u8 = "";
 var password: []const u8 = "";
 var age: i32 = 0;
@@ -407,12 +463,11 @@ fn render() void {
 
 ### Field Types
 
-```zig
+```text
 pub const Value = union(enum) {
     string: *[]const u8,
     password: *[]const u8,
     number: *i32,
-    bool: *bool,
     email: *[]const u8,
     credit_card: *[]const u8,
     telephone: *[]const u8,
@@ -422,20 +477,34 @@ pub const Value = union(enum) {
 };
 ```
 
+For a `bool`, use a Switch or a Checkbox.
+
 Each pointer must stay at one address: a module-level var, not a render-function local or an element of a growing array.
 
 ### Field Options
 
 ```zig
-Field.render(.{
-    .label = "Card Number",
-    .value = .{ .credit_card = &card_number },
-    .trans_label = true,           // Always show label above
-    .placeholder = .{ .string = "1234 5678 9012 3456" },
-    .on_change = handleChange,
-    .id = "unique-id",             // Custom stable ID
-});
+const Field = Opaque.Field;
+
+var card_number: []const u8 = "";
+
+fn handleChange(evt: *Vapor.Event) void {
+    Vapor.print(.info, "Typed: {s}", .{evt.text()});
+}
+
+fn render() void {
+    Field.render(.{
+        .label = "Card Number",
+        .value = .{ .credit_card = &card_number },
+        .trans_label = true,           // Always show label above
+        .placeholder = .{ .string = "1234 5678 9012 3456" },
+        .on_change = handleChange,
+        .id = "unique-id",             // Custom stable ID
+    });
+}
 ```
+
+`on_focus`, `on_blur` and `on_enter` take the same kind of function.
 
 ### Auto-Formatting
 
@@ -453,6 +522,8 @@ The Field component automatically formats:
 Expandable content sections.
 
 ```zig
+const Accordion = Opaque.Accordion;
+
 var accordion: Accordion = undefined;
 
 var items = [_]Accordion.AccordionItem{
@@ -487,7 +558,7 @@ fn render() void {
 }
 ```
 
-A panel opens to its content's height, whatever it is; a closed panel is out of the tab order and hidden from screen readers.
+Set `.is_open = true` on an item to start it open. A panel opens to its content's height, whatever it is; a closed panel is out of the tab order and hidden from screen readers.
 
 ---
 
@@ -498,6 +569,8 @@ A panel opens to its content's height, whatever it is; a closed panel is out of 
 Slide-in panel from any edge.
 
 ```zig
+const Sheet = Opaque.Sheet;
+
 var sheet: Sheet = undefined;
 
 fn sheetContent(_: *Sheet) void {
@@ -526,6 +599,14 @@ fn render() void {
 }
 ```
 
+Drag the handle on its edge to resize it.
+
+| Field       | Default | Description                                                   |
+| ----------- | ------- | ------------------------------------------------------------- |
+| `size`      | `384`   | Its width in px, or its height from the top or bottom         |
+| `max_width` | `512`   | How far it can be dragged open, in px                         |
+| `on_close`  | `null`  | Called with the sheet when it closes                          |
+
 ---
 
 {#toast-component}
@@ -535,6 +616,8 @@ fn render() void {
 Notification messages.
 
 ```zig
+const Toast = Opaque.Toast;
+
 fn init() void {
     Toast.new();
 }
@@ -556,6 +639,8 @@ fn render() void {
 }
 ```
 
+Toasts show at the top right. `Toast.setPosition(.bottom_left)` moves them; the others are `.top_left`, `.top_right` and `.bottom_right`. Colours are globals: `Toast.background`, `Toast.text_color`, `Toast.border_color`, and for one type `Toast.success_background`, `Toast.err_icon_color` and so on.
+
 ---
 
 {#alert-dialog}
@@ -565,6 +650,8 @@ fn render() void {
 Modal dialog for confirmations.
 
 ```zig
+const Alert = Opaque.Alert;
+
 var alert: Alert = undefined;
 
 fn alertContent(_: *Alert) void {
@@ -635,6 +722,8 @@ Opening it moves the focus into the box (role=alertdialog); Escape or a click ou
 Searchable multi-select: a search box filters the list by label, and each item toggles a check. Escape or a click outside closes it.
 
 ```zig
+const ComboBox = Opaque.ComboBox;
+
 const Status = enum { pending, success, err };
 
 var combobox: ComboBox(Status) = undefined;
@@ -666,6 +755,7 @@ fn render() void {
 Full-screen searchable command palette.
 
 ```zig
+const ComboBoxDialog = Opaque.ComboBoxDialog;
 const Item = Opaque.Item;
 const Dialog = ComboBoxDialog([]const u8);
 
@@ -684,7 +774,7 @@ fn init() void {
     dialog = .fromItems(&.{
         Item([]const u8){ .value = "/", .label = "Home", .icon = .house },
         Item([]const u8){ .value = "/settings", .label = "Settings", .icon = .gear },
-        Item([]const u8){ .value = "/profile", .label = "Profile", .icon = .person },
+        Item([]const u8){ .value = "/profile", .label = "Profile" },
     });
     dialog.on_select = onSelect;
     dialog.on_close = onDialogClose;
@@ -715,6 +805,8 @@ Items are `Opaque.Item(T)`: `value`, `label`, and optional `icon`, `description`
 Toggle switch control. It keeps its own on/off state; your callback hears each flip.
 
 ```zig
+const Switch = Opaque.Switch;
+
 var enabled = false;
 
 fn onToggle() void {
@@ -743,6 +835,8 @@ fn render() void {
 Tabbed content navigation. `NavBar` draws the tabs and returns the selected index; the panels are yours to draw.
 
 ```zig
+const Tabs = Opaque.Tabs;
+
 fn init() void {
     Tabs.new();
 }
@@ -762,6 +856,8 @@ fn render() void {
 ### Controlled Tabs
 
 ```zig
+const Tabs = Opaque.Tabs;
+
 var selected: []const u8 = "Activity";
 
 fn onTab(tabs: *Tabs) void {
@@ -794,9 +890,11 @@ Tab reaches the selected tab; Left and Right move to the next one, Home and End 
 A button that opens a list of actions (the ARIA menu button pattern). For a value that stays chosen, use a Select.
 
 ```zig
+const Menu = Opaque.Menu;
+
 const items = [_]Menu.Item{
     .{ .label = "Edit", .icon = .pencil, .shortcut = "E" },
-    .{ .label = "Duplicate", .icon = .copy, .shortcut = "D" },
+    .{ .label = "Duplicate", .shortcut = "D" },
     .{ .label = "Archive", .disabled = true },
     // A line above it groups it apart.
     .{ .label = "Delete", .icon = .trash, .destructive = true, .separator_before = true },
@@ -819,7 +917,7 @@ fn render() void {
 
 ### Custom Trigger
 
-```zig
+```zig in:opaque-menu
 fn init() void {
     // The label names the icon-only button for screen readers.
     menu = Menu.init("Account menu", &items, null);
@@ -837,7 +935,7 @@ fn render() void {
 
 ### Menu Item Structure
 
-```zig
+```text
 pub const Item = struct {
     label: []const u8,
     icon: ?Vapor.IconTokens = null,
@@ -869,6 +967,8 @@ Opening it puts the focus on the first item (Down opens it there too, Up at the 
 A person's picture: their photo, or their initials on a colour picked from their name.
 
 ```zig
+const Avatar = Opaque.Avatar;
+
 fn render() void {
     Row().spacing(16).layout(.center).children({
         // A photo
@@ -884,6 +984,8 @@ fn render() void {
 ### Avatar Group
 
 ```zig
+const Avatar = Opaque.Avatar;
+
 const team = [_]Avatar.Options{
     .{ .name = "Sarah Chen" },
     .{ .name = "Mike Johnson" },
@@ -901,7 +1003,7 @@ fn render() void {
 
 ### Avatar Options
 
-```zig
+```text
 pub const Options = struct {
     name: []const u8,                      // Read by screen readers; the initials
     src: ?[]const u8 = null,               // Photo URL
@@ -923,6 +1025,8 @@ The photo is drawn over the initials, so one that fails to load leaves the initi
 A small label: a status, a tag, a count.
 
 ```zig
+const Badge = Opaque.Badge;
+
 fn render() void {
     Row().spacing(10).layout(.center).children({
         Badge.render(.{ .text = "Draft" });
@@ -938,6 +1042,8 @@ fn render() void {
 ### Counts
 
 ```zig
+const Badge = Opaque.Badge;
+
 fn render() void {
     Row().spacing(8).layout(.center).children({
         Text("Alerts").end();
@@ -965,6 +1071,8 @@ fn render() void {
 Where a page sits: links to the pages above it, then the page itself.
 
 ```zig
+const Breadcrumb = Opaque.Breadcrumb;
+
 fn render() void {
     Breadcrumb.render(&.{
         .{ .label = "Home", .url = "/", .icon = .home },
@@ -996,6 +1104,8 @@ The last crumb is the current page: text, not a link, marked `aria-current=page`
 Page numbers for a long list: previous and next, the first and last pages, and those beside the current one.
 
 ```zig
+const Pagination = Opaque.Pagination;
+
 const rows = 1000;
 const per_page = 20;
 
@@ -1031,6 +1141,8 @@ Past `2 * siblings + 5` pages the row always has that many slots, so it never ch
 Shapes where content will be while it loads, so the page keeps its layout.
 
 ```zig
+const Skeleton = Opaque.Skeleton;
+
 fn render() void {
     Stack().width(.percent(100)).spacing(16).children({
         Skeleton.render(.{ .height = 160, .radius = 12 });
@@ -1063,6 +1175,8 @@ They pulse, and hold still when the system asks for less motion. Screen readers 
 A row of options, one of them chosen: a view, a period, a mode. For a choice that shows a different panel, use Tabs.
 
 ```zig
+const Segmented = Opaque.Segmented;
+
 const periods = [_][]const u8{ "Day", "Week", "Month", "Year" };
 var period: usize = 1; // counts from 0; must outlive the render
 
@@ -1091,6 +1205,8 @@ A radio group to the keyboard and screen readers: one Tab stop, on the chosen op
 A one-time code: a row of boxes, one character in each.
 
 ```zig
+const CodeInput = Opaque.CodeInput;
+
 var code: []const u8 = ""; // must outlive the render
 
 fn verify(entered: []const u8) void {
@@ -1124,6 +1240,7 @@ Opaque's controls (buttons, select and menu items, tabs, checkboxes, radios, acc
 
 ```zig
 pub export fn init() void {
+    Vapor.init(.{});
     // The ring's colour; the text colour by default. Set it before the first render.
     Opaque.Focus.color = .palette(.tint);
 }
@@ -1137,12 +1254,47 @@ pub export fn init() void {
 Give your own controls the same ring:
 
 ```zig
-Button(save, .{})
-    .focusVisible(Opaque.Focus.ring())
-    .children({
-    Text("Save").end();
-});
+fn save() void {
+    // Save it
+}
+
+fn render() void {
+    Button(save, .{})
+        .focusVisible(Opaque.Focus.ring())
+        .children({
+        Text("Save").end();
+    });
+}
 ```
+
+---
+
+{#more-components}
+
+## More Components
+
+These are in the package too. Each file in Opaque's [components](https://github.com/senet-toolbox/opaque/tree/v0.1.30/src/components) folder says how to use it.
+
+| Component                       | What it is                                             |
+| ------------------------------- | ------------------------------------------------------ |
+| `Button`                        | Vapor's button with Opaque's look, same arguments      |
+| `Checkbox`, `Radio`, `Slider`   | Form controls                                          |
+| `TextField`, `TextArea`         | One line or more of text                               |
+| `DatePicker`                    | A calendar to pick a day from                          |
+| `StringSelect`                  | A Select of plain strings                              |
+| `Group`                         | A field with an icon at either side                    |
+| `FileUpload`                    | Takes an image and shows it                            |
+| `Tooltip`, `TooltipLayer`       | A hint beside a control                                |
+| `PopOver`                       | A box of your own beside a control                     |
+| `CommandPalette`                | A button with a shortcut, Cmd+K on a Mac, to open a dialog with |
+| `SideBar`                       | Navigation with groups of items                        |
+| `ProgressBar`, `ProgressCircle` | How far something is                                   |
+| `DynamicTable`                  | A table whose columns are known only when the app runs |
+| `Sortable`                      | Lists to reorder by dragging                           |
+| `Carousel`, `Marquee`           | Slides, and a row that keeps moving                    |
+| `Snippet`, `Copy`               | Text with a copy button                                |
+| `JsonEditor`                    | An editor for JSON                                     |
+| `StackTrace`                    | A chart of a call stack                                |
 
 ---
 
@@ -1150,7 +1302,7 @@ Button(save, .{})
 
 ## Vaporize Form Generation
 
-Generate forms automatically from Zig structs.
+Generate forms automatically from Zig structs. [Vaporize](/docs/vapor/concepts/vaporize) has the details.
 
 ### Basic Form
 
@@ -1169,12 +1321,11 @@ const LoginForm = struct {
 };
 
 var vaporizer: Vaporize.Compiler = undefined;
-var login_form: vaporizer.Form(LoginForm) = undefined;
+var login_form: Vaporize.Form(LoginForm) = .{ .on_submit = onSubmit };
 
 fn init() void {
     vaporizer = Vaporize.init(Vapor.arena(.persist), .{}) catch unreachable;
     login_form.compile() catch unreachable;
-    login_form.inner_form.on_submit = onSubmit;
 }
 
 fn onSubmit(form: LoginForm) void {
@@ -1186,17 +1337,20 @@ fn render() void {
 }
 ```
 
+`onSubmit` also runs when a field failed its validation. [Vaporize](/docs/vapor/concepts/vaporize) shows how to check for that first.
+
 ### Complex Nested Form
 
 ```zig
+const Validation = Vaporize.Validation;
+const Select = Opaque.Select;
+
 const CheckoutForm = struct {
     account: struct {
         email: []const u8 = "",
         password: []const u8 = "",
         confirm_password: []const u8 = "",
-        contact: struct {
-            phone: []const u8 = "",
-        } = .{},
+        phone: []const u8 = "",
     } = .{},
 
     payment: struct {
@@ -1220,10 +1374,7 @@ const CheckoutForm = struct {
             .target_field = "password",
             .match = true,
         },
-        .phone = Validation{
-            .field_type = .telephone,
-            .depends_on = "country",
-        },
+        .phone = Validation{ .field_type = .telephone },
         .card_number = Validation{ .field_type = .credit_card },
         .expiry = Validation{
             .field_type = .expiry,
@@ -1240,58 +1391,60 @@ const CheckoutForm = struct {
 
     // Custom components for specific fields
     pub const __components = .{
-        .method = PaymentMethodComponent,
-        .country = CountryComponent,
+        .method = PaymentMethod,
     };
 };
 
-fn PaymentMethodComponent(_: *CheckoutForm, _: ?Vaporize.ValidationError) void {
-    payment_method_select.render();
-}
+// Filled as in "Select Component"
+var payment_method_select: Select([]const u8) = undefined;
 
-fn CountryComponent(_: *CheckoutForm, _: ?Vaporize.ValidationError) void {
-    country_select.render();
+fn PaymentMethod(form: *CheckoutForm, _: ?Vaporize.ValidationError) void {
+    // A Select is no input the form can read, so pass its value on
+    form.payment.method = payment_method_select.selectedValue() orelse "";
+    payment_method_select.render();
 }
 ```
 
+Validation checks fields one struct deep, as here. It does not reach a struct inside a nested struct.
+
 ### Validation Options
 
-```zig
-pub const Validation = struct {
-    field_type: FieldType = .string,   // Field input type
-    min: ?usize = null,                 // Min string length
-    max: ?usize = null,                 // Max string length
-    min_value: ?i32 = null,             // Min numeric value
-    max_value: ?i32 = null,             // Max numeric value
-    required: bool = false,             // Required field
-    err: ?[]const u8 = null,            // Custom error message
-    placeholder: ?[]const u8 = null,    // Placeholder text
-    target_field: ?[]const u8 = null,   // Field to match against
-    match: bool = false,                // Must match target field
-    depends_on: ?[]const u8 = null,     // Dependent field
-};
+```text
+err: ?[]const u8 = null,            // Custom error message, for every check
+field_type: ?FieldType = .string,   // Field input type
+min: ?usize = null,                 // Min string length
+max: ?usize = null,                 // Max string length
+min_value: ?i64 = null,             // Min numeric value
+max_value: ?i64 = null,             // Max numeric value
+includes: ?[]const u8 = null,       // Text the value must have
+excludes: ?[]const u8 = null,       // Text the value must not have
+required: bool = false,             // Required field
+trim: bool = true,                  // Ignore spaces around the value
+match: bool = false,                // Must match target_field
+target_field: []const u8 = "",      // Field of the same struct to match
+placeholder: ?[]const u8 = null,    // Placeholder text
 ```
 
 ### Conditional Fields
 
 ```zig
 const Form = struct {
-    shipping_details: struct {
-        same_as_billing: Vaporize.Condition(Form) = .{
-            .callback = handleCondition,
-            .target_field = "shipping",  // Controls visibility of shipping section
+    details: struct {
+        ship_elsewhere: Vaporize.Condition(Form) = .{
+            .callback = onShipElsewhere,
+            .target_field = "shipping",  // Shown while the switch is on
         },
     } = .{},
 
     shipping: struct {
         address: []const u8 = "",
     } = .{},
+
+    pub const __validations = .{};
 };
 
-fn handleCondition(form: *Form) void {
-    // Toggle based on condition value
-    const show_shipping = !form.shipping_details.same_as_billing.value;
-    // Logic to show/hide shipping section
+fn onShipElsewhere(_: *Form) void {
+    // Vaporize shows and hides the section; do anything else here
 }
 ```
 
@@ -1303,7 +1456,8 @@ fn handleCondition(form: *Form) void {
 
 ### Component Structure Pattern
 
-```zig
+```zig file:MyComponent.zig
+// MyComponent.zig
 const std = @import("std");
 const Vapor = @import("vapor");
 const Box = Vapor.Box;
@@ -1332,16 +1486,6 @@ pub fn new() void {
 
 // Generic component with type parameter
 pub fn MySelect(comptime T: type) type {
-    // Compile-time validation
-    comptime {
-        if (!@hasField(T, "value")) {
-            @compileError("MySelect requires a field named 'value'");
-        }
-        if (!@hasField(T, "label")) {
-            @compileError("MySelect requires a field named 'label'");
-        }
-    }
-
     return struct {
         const Self = @This();
 
@@ -1482,26 +1626,25 @@ pub fn MySelect(comptime T: type) type {
 ```zig
 const MyComponent = @import("MyComponent.zig");
 
-const Status = struct {
-    value: u32,
-    label: []const u8,
+const MySelect = MyComponent.MySelect(u32);
+
+var my_items = [_]MySelect.Item{
+    .{ .value = 1, .label = "Option 1" },
+    .{ .value = 2, .label = "Option 2" },
+    .{ .value = 3, .label = "Option 3" },
 };
 
-var my_select: MyComponent.MySelect(Status) = undefined;
+var my_select: MySelect = undefined;
 
 fn init() void {
     MyComponent.new();
 
-    my_select = .fromItems(&.{
-        .{ .value = 1, .label = "Option 1" },
-        .{ .value = 2, .label = "Option 2" },
-        .{ .value = 3, .label = "Option 3" },
-    });
+    my_select = .fromItems(&my_items);
     my_select.trigger = "Choose Option";
     my_select.on_select = onSelect;
 }
 
-fn onSelect(_: *MyComponent.MySelect(Status), item: *MyComponent.MySelect(Status).Item) void {
+fn onSelect(_: *MySelect, item: *MySelect.Item) void {
     Vapor.print(.info, "Selected: {s}", .{item.label});
 }
 
@@ -1518,7 +1661,7 @@ fn render() void {
 
 Pattern for managing keyboard events across overlays.
 
-```zig
+```zig in:opaque-overlay
 const OverlayManager = Opaque.OverlayManager;
 
 var my_dialog_binded: Vapor.Element = .{};
@@ -1562,7 +1705,7 @@ fn render() void {
 }
 ```
 
-Only the most recently registered handler hears keys, and only Escape, Enter, Tab, the digits, the arrow keys and Cmd+K / Cmd+X. `unregister` removes the most recent handler. Call `Opaque.OverlayManager.init()` once at startup.
+`is_open`, `close`, `navigateDown` and the others are your dialog's own. Only the most recently registered handler hears keys, and only Escape, Enter, Tab, the digits, the arrow keys and Cmd+K / Cmd+X. `unregister` removes the most recent handler. Call `Opaque.OverlayManager.init()` once at startup.
 
 ---
 
@@ -1592,7 +1735,7 @@ fn CommonButton(func: anytype, args: anytype) Vapor.Builder(.pure) {
         .padding(.all(4))
         .duration(100)
         .hover(.{
-            .background = tint,
+            .background = .palette(.tint),
             .text_color = .white,
         });
 }
@@ -1615,7 +1758,7 @@ fn CheckBox(func: anytype, args: anytype) Vapor.Builder(.pure) {
 
 ### 1. Initialize in `new()` Function
 
-```zig
+```zig in:opaque-new
 pub fn new() void {
     // Build animations
     animEnter.build();
@@ -1628,7 +1771,7 @@ pub fn new() void {
 
 ### 2. Use Appropriate Memory Arenas
 
-```zig
+```zig in:opaque-arenas
 // Component items - persist
 items = Vapor.arena(.persist).alloc(Item, count) catch unreachable;
 
@@ -1660,7 +1803,7 @@ pub fn Component(comptime T: type) type {
 
 ### 4. Clean Lifecycle Management
 
-```zig
+```zig in:opaque-lifecycle
 fn mount() void {
     // Register listeners
     OverlayManager.register(.keydown, handleKeys, .{&binded});
@@ -1679,13 +1822,20 @@ fn destroy() void {
 ### 5. Callback Patterns
 
 ```zig
-// Allow optional callbacks
-on_select: ?*const fn (*Self, *Item) void = null,
-on_close: ?*const fn () void = null,
+fn Picker(comptime Item: type) type {
+    return struct {
+        const Self = @This();
 
-// Safe callback invocation
-if (self.on_select) |callback| {
-    callback(self, item);
+        // Allow optional callbacks
+        on_select: ?*const fn (*Self, *Item) void = null,
+        on_close: ?*const fn () void = null,
+
+        fn pick(self: *Self, item: *Item) void {
+            // Safe callback invocation
+            if (self.on_select) |callback| callback(self, item);
+            if (self.on_close) |callback| callback();
+        }
+    };
 }
 ```
 
@@ -1729,11 +1879,11 @@ pub const blink = Vapor.Animation.init("blink")
 
 ### Applying Animations
 
-```zig
+```zig in:opaque-animate
 Box()
     .animationEnter("component-enter")
     .animationExit("component-exit")
-    .children({ /* ... */ });
+    .children({});
 
 // Conditional animation
 Text("Status")
@@ -1743,5 +1893,5 @@ Text("Status")
 // Hover animation
 Button(action, .{})
     .hover(.{ .animation = "glitch" })
-    .children({ /* ... */ });
+    .children({});
 ```

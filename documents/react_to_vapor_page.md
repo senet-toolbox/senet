@@ -1,6 +1,10 @@
+{#react-to-vapor}
+
 # Web-Dev to Vapor Cheat Sheet
 
 This guide helps developers transition from **React**, **Vue**, or **Svelte** to the high-performance world of **Vapor**. While traditional frameworks manage heavy JavaScript runtimes, Vapor acts as a compiled instruction engine that treats the browser like a graphics driver.
+
+{#conceptual-mapping}
 
 ## 1. Conceptual Mapping
 
@@ -11,7 +15,11 @@ This guide helps developers transition from **React**, **Vue**, or **Svelte** to
 | **Side Effects** | `useEffect`, `watch`, or `$effect`. | Procedural logic within Event Handlers or functional triggers. | Move away from implicit subscriptions to explicit Zig logic. |
 | **Conditional UI** | `{cond && <UI />}`, `v-if`, or `{#if}`. | Standard Zig `if` or `switch` statements. | Use native programming control flow instead of template syntax. |
 | **List Rendering** | `.map()`, `v-for`, or `{#each}`. | Standard Zig `for` and `while` loops iterating over arrays or slices. | Direct iteration over memory-contiguous data. |
+| **List Keys** | `key={item.id}`. | `.id(item.id)` | Needed when items move, or are added or removed anywhere but the end. |
+| **Sharing State** | Props, context, stores. | The same variable, imported where you need it. | No provider, nothing to drill through. |
 
+
+{#reactivity-and-state}
 
 ## 2. Reactivity & State Logic
 
@@ -25,33 +33,43 @@ In JavaScript frameworks, state is often "reactive" via proxies or setters. In V
 
 > **Note:** Vapor's **Atomic Mode** detects these direct mutations during events and performs fine-grained updates to the DOM only where necessary.
 
+{#lifecycle-and-hooks}
+
 ## 3. Lifecycle & Hooks
 
 Vapor replaces the complex hook system with predictable Zig entry points.
 
 | Lifecycle Event | React Hook | **Vapor Lifecycle / Hook** |
 | :--- | :--- | :--- |
-| **Initial Load** | `useEffect(fn, [])` | `pub fn init() { ... }` (Global) or `.mounted` (Component). |
-| **Component Mount**| `useLayoutEffect` | `Hooks(.{ .mounted = func })`. |
-| **Data Cleanup** | `return () => cleanup` | `.destroy` hook or `deinit` function in Routing. |
+| **App Start** | `createRoot` | `init()` |
+| **Component Mount**| `useEffect(fn, [])` | `.onMount(func, .{})` |
+| **Cleanup** | `return () => cleanup` | `.onDestroy(func, .{})` |
+| **Leaving a Page** | Cleanup in the page component | `Vapor.Page(.{ .route = "/a" }, render, deinit)` |
+| **Loading Data** | TanStack Query | `Vapor.fetch(url, .{})` |
 | **Route Navigation**| `useNavigate` | `Vapor.navigate("/url")`. |
+
+`.onMount` and `.onDestroy` go on any element. [Lifecycle Hooks](/docs/vapor/concepts/hooks) and [Kit](/docs/vapor/concepts/kit) have the rest.
+
+{#memory-management}
 
 ## 4. Memory Management: The "Web Dev Hack"
 
-Because WASM has a fixed memory linear buffer, you must manage it. Vapor simplifies this using **Arenas**.
+Zig has no garbage collector, so somebody has to free memory. Vapor simplifies this using **Arenas**: you say how long something has to live, and Vapor frees it.
 
 | Arena Type | Equivalent JS Concept | When to use it in Vapor |
 | :--- | :--- | :--- |
-| **`.frame`** | Local variables in a function. | Temporary data used only for the current render frame (e.g., formatting strings). |
-| **`.view`** | Data scoped to a specific URL/Page. | Large datasets or lists specific to the current page (automatically freed on navigate). |
+| **`.frame`** | Local variables in a function. | Text you make while rendering (e.g., formatting strings). It is freed two renders later. |
+| **`.view`** | Data scoped to a specific URL/Page. | Large datasets or lists specific to the current page (automatically freed when you leave it). |
 | **`.persist`** | Global variables / Redux store. | Core application state that must exist for the entire session. |
 
 
-A good rule of thumb is to use `.persist` in anything within the `init()` function. `.view` for anything within the `mount` or `navigation functions`, 
-and `.frame` for anything within the `render`. Feel free to create your own arenas if you need to, for example a `.scratch` arena for temporary data, 
-that is tied to the Component itself, then call `destroy()` hook, and deinitialize the arena or reset its memory.
+A good rule of thumb is to use `.persist` for anything in `init()`, `.view` for what a page loads while it is on screen, and `.frame` for anything in `render`.
 
-You can take a look at Opaque UI lib at [vapor-ui](https://vapor-ui) for examples of how to use arenas, that are tied to the Component itself.
+A component that comes and goes can have an arena of its own: a `std.heap.ArenaAllocator` that you free in its `.onDestroy`. [Memory](/docs/vapor/concepts/memory) has the details.
+
+For ready-made components, take a look at [Opaque UI](https://vapor-ui.com).
+
+{#quick-syntax-reference}
 
 ## 5. Quick Syntax Reference
 
@@ -73,3 +91,5 @@ Box().layout(.center).padding(.all(16)).children({
     Text("Hello World").font(18, 700, .black).end();
 });
 ```
+
+A style sheet still works: `.class("card")` puts your class on the element. Your class's rules override Vapor's defaults, and what you set on the element itself, such as `.padding(...)`, overrides the class. See [Styling](/docs/vapor/concepts/styling).
