@@ -1,29 +1,47 @@
 const std = @import("std");
 const vapor_build = @import("vapor");
 
-fn generateHtml(b: *std.Build, static: bool, atomic: bool) *std.Build.Step {
-    const target = b.graph.host;
+const AppOptions = struct {
+    static: bool,
+    atomic: bool,
+};
 
-    const optimize = std.lang.Optimize.debug;
+const App = struct {
+    vapor_dep: *std.Build.Dependency,
+    imports: []const std.Build.Module.Import,
 
-    // ---------------------
-    //  Local modules
-    // ---------------------
+    fn module(app: App, name: []const u8) *std.Build.Module {
+        for (app.imports) |import| {
+            if (std.mem.eql(u8, import.name, name)) return import.module;
+        }
+        unreachable;
+    }
+};
+
+/// Each kind of build that is set up already: vapor is the same module for
+/// the same target and optimize mode, and gets its theme and config once.
+var apps: std.ArrayList(struct { arch: std.Target.Cpu.Arch, optimize: std.builtin.OptimizeMode, app: App }) = .empty;
+
+/// The modules the app is made of. To use another package in the app, add it
+/// to `imports` at the end.
+fn appFor(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, options: AppOptions) App {
+    const arch = target.result.cpu.arch;
+    for (apps.items) |made| {
+        if (made.arch == arch and made.optimize == optimize) return made.app;
+    }
+
     const config_module = b.createModule(.{
         .root_source_file = b.path("src/config.zig"),
+        .target = target,
         .optimize = optimize,
     });
-
-    // ---------------------
-    //  Dependencies
-    // ---------------------
 
     // Vapor — core framework
     const vapor_dep = b.dependency("vapor", .{
         .target = target,
         .optimize = optimize,
-        .static = static,
-        .atomic = atomic,
+        .static = options.static,
+        .atomic = options.atomic,
     });
     const vapor_module = vapor_dep.module("vapor");
     vapor_module.addImport("config", config_module);
@@ -40,19 +58,17 @@ fn generateHtml(b: *std.Build, static: bool, atomic: bool) *std.Build.Step {
     vapor_module.addImport("theme", theme_module);
 
     // Vaporize — utility layer (depends on vapor)
-    const vaporize_dep = b.dependency("vaporize", .{
+    const vaporize_module = b.dependency("vaporize", .{
         .target = target,
         .optimize = optimize,
-    });
-    const vaporize_module = vaporize_dep.module("vaporize");
+    }).module("vaporize");
     vaporize_module.addImport("vapor", vapor_module);
 
     // Opaque UI — component library (depends on vapor, theme, config)
-    const opaque_ui_dep = b.dependency("opaque_ui", .{
+    const opaque_ui_module = b.dependency("opaque_ui", .{
         .target = target,
         .optimize = optimize,
-    });
-    const opaque_ui_module = opaque_ui_dep.module("opaque_ui");
+    }).module("opaque_ui");
     opaque_ui_module.addImport("vapor", vapor_module);
     opaque_ui_module.addImport("theme", theme_module);
     opaque_ui_module.addImport("config", config_module);
@@ -66,158 +82,98 @@ fn generateHtml(b: *std.Build, static: bool, atomic: bool) *std.Build.Step {
         },
     });
 
-    const generator_mod = b.createModule(.{
-        .root_source_file = b.path("src/generator.zig"),
-        .target = target,
-        .optimize = .debug,
-        .imports = &.{
-            .{ .name = "vapor", .module = vapor_module },
-            .{ .name = "theme", .module = theme_module }, // ADD THIS
-            .{ .name = "config", .module = config_module },
-            .{ .name = "vaporize", .module = vaporize_module },
-            .{ .name = "opaque-ui", .module = opaque_ui_module },
-            .{ .name = "components", .module = components_module },
-        },
-    });
-
-    const generator_exe = b.addExecutable(.{
-        .name = "generator",
-        .root_module = generator_mod,
-    });
-
-    const run = b.addRunArtifact(generator_exe);
-    return &run.step;
-}
-
-pub fn build(b: *std.Build) void {
-    // ---------------------
-    //  Build options
-    // ---------------------
-    const generate = b.option(bool, "generate", "Generate HTML") orelse false;
-    const static = b.option(bool, "static", "Statically link the wasm module") orelse false;
-    const atomic = b.option(bool, "atomic", "Atomically link the wasm module") orelse false;
-    const optimize = b.standardOptimizeOption(.{});
-
-    const wasm_target = b.standardTargetOptions(.{
-        .default_target = .{ .cpu_arch = .wasm32, .os_tag = .wasi },
-        // .default_target = .{ .cpu_arch = .x86, .os_tag = .macos },
-    });
-
-    // ---------------------
-    //  Local modules
-    // ---------------------
-    const config_module = b.addModule("config", .{
-        .root_source_file = b.path("src/config.zig"),
-        .target = wasm_target,
-        .optimize = optimize,
-    });
-
-    // ---------------------
-    //  Dependencies
-    // ---------------------
-
-    // Vapor — core framework
-    const vapor_dep = b.dependency("vapor", .{
-        .target = wasm_target,
-        .optimize = optimize,
-        .static = static,
-        .atomic = atomic,
-    });
-    const vapor_module = vapor_dep.module("vapor");
-    vapor_module.addImport("config", config_module);
-
-    // Theme — styling layer (depends on vapor)
-    const theme_module = b.addModule("theme", .{
-        .root_source_file = b.path("src/Theme.zig"),
-        .target = wasm_target,
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "vapor", .module = vapor_module },
-        },
-    });
-    vapor_module.addImport("theme", theme_module);
-
-    // Vaporize — utility layer (depends on vapor)
-    const vaporize_dep = b.dependency("vaporize", .{
-        .target = wasm_target,
-        .optimize = optimize,
-    });
-    const vaporize_module = vaporize_dep.module("vaporize");
-    vaporize_module.addImport("vapor", vapor_module);
-
-    // Opaque UI — component library (depends on vapor, theme, config)
-    const opaque_ui_dep = b.dependency("opaque_ui", .{
-        .target = wasm_target,
-        .optimize = optimize,
-    });
-    const opaque_ui_module = opaque_ui_dep.module("opaque_ui");
-    opaque_ui_module.addImport("vapor", vapor_module);
-    opaque_ui_module.addImport("theme", theme_module);
-    opaque_ui_module.addImport("config", config_module);
-
-    const components_module = b.addModule("components", .{
-        .root_source_file = b.path("src/components/root.zig"),
-        .target = wasm_target,
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "vapor", .module = vapor_module },
-        },
-    });
-
-    // ---------------------
-    //  Executable
-    // ---------------------
-    const exe_mod = b.createModule(.{
-        .root_source_file = b.path("src/main.zig"),
-        .target = wasm_target,
-        .optimize = optimize,
-        .imports = &.{
+    const app: App = .{
+        .vapor_dep = vapor_dep,
+        .imports = b.allocator.dupe(std.Build.Module.Import, &.{
             .{ .name = "vapor", .module = vapor_module },
             .{ .name = "theme", .module = theme_module },
             .{ .name = "config", .module = config_module },
             .{ .name = "vaporize", .module = vaporize_module },
             .{ .name = "opaque-ui", .module = opaque_ui_module },
             .{ .name = "components", .module = components_module },
-        },
-    });
+        }) catch @panic("OOM"),
+    };
+    apps.append(b.allocator, .{ .arch = arch, .optimize = optimize, .app = app }) catch @panic("OOM");
+    return app;
+}
 
+/// The app as wasm, the way the JS runtime loads it.
+fn wasmExe(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, options: AppOptions) *std.Build.Step.Compile {
     const exe = b.addExecutable(.{
         .name = "vapor",
-        .root_module = exe_mod,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = appFor(b, target, optimize, options).imports,
+        }),
+    });
+    // No main, and every `export fn` stays, for the runtime to call.
+    exe.entry = .disabled;
+    exe.rdynamic = true;
+    return exe;
+}
+
+/// Runs src/generator.zig, which writes every page as HTML into release/.
+fn generatePages(b: *std.Build, options: AppOptions) *std.Build.Step.Run {
+    return b.addRunArtifact(b.addExecutable(.{
+        .name = "generator",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/generator.zig"),
+            .target = b.graph.host,
+            .optimize = .debug,
+            // The generator runs natively and vapor's SSR path uses the C
+            // allocator. macOS links libc implicitly; Linux does not.
+            .link_libc = true,
+            .imports = appFor(b, b.graph.host, .debug, options).imports,
+        }),
+    }));
+}
+
+pub fn build(b: *std.Build) void {
+    // ---------------------
+    //  Build options
+    // ---------------------
+    const generate = b.option(bool, "generate", "Write every page as HTML") orelse false;
+    const static = b.option(bool, "static", "Statically link the wasm module") orelse false;
+    const atomic = b.option(bool, "atomic", "Atomically link the wasm module") orelse false;
+    const optimize = b.standardOptimizeOption(.{});
+    const options: AppOptions = .{ .static = static, .atomic = atomic };
+
+    const wasm_target = b.standardTargetOptions(.{
+        .default_target = .{ .cpu_arch = .wasm32, .os_tag = .wasi },
     });
 
     // ---------------------
-    //  Memory stack size
+    //  The site, while developing
     // ---------------------
-    // exe.stack_size = 4 * 1024 * 1024;
-
-    // ---------------------
-    //  Disabling main entry point
-    // ---------------------
-    exe.entry = .disabled;
-
-    // ---------------------
-    //  Export all extern functions
-    // ---------------------
-    exe.rdynamic = true;
+    const app = appFor(b, wasm_target, optimize, options);
+    const exe = wasmExe(b, wasm_target, optimize, options);
 
     // `-Ddev`, for quick builds while developing; `metal vapor run` uses it.
     vapor_build.addDevOption(b, exe);
 
     b.installArtifact(exe);
-    b.getInstallStep().dependOn(&b.addInstallBinFile(vapor_dep.namedLazyPath("runtime"), "bundle.min.js").step);
-    b.getInstallStep().dependOn(&b.addInstallBinFile(vapor_dep.namedLazyPath("runtime-browser"), "browser.min.js").step);
+    b.getInstallStep().dependOn(&b.addInstallBinFile(app.vapor_dep.namedLazyPath("runtime"), "bundle.min.js").step);
+    b.getInstallStep().dependOn(&b.addInstallBinFile(app.vapor_dep.namedLazyPath("runtime-browser"), "browser.min.js").step);
 
     // ---------------------
-    //  Run step
+    //  The site to deploy
     // ---------------------
-    const run_cmd = b.addRunArtifact(exe);
-    run_cmd.step.dependOn(b.getInstallStep());
-
-    run_cmd.addPassthruArgs();
-
-    const run_step = b.step("run", "Run the app");
-    run_step.dependOn(&run_cmd.step);
+    // `metal vapor release -g` makes it in release/: every page as HTML, the
+    // wasm built small, and the files the pages load under names that change
+    // with their contents, for a browser to keep.
+    // What the pages fetch, next to assets/.
+    const copy_files = b.addSystemCommand(&.{ "sh", "-c", "mkdir release/src && cp -R src/assets release/src && cp -R documents tsx release" });
+    copy_files.setCwd(b.path("."));
+    copy_files.has_side_effects = true;
+    copy_files.step.dependOn(vapor_build.addRelease(b, app.vapor_dep, .{
+        .wasm = wasmExe(b, wasm_target, .small, options),
+        .generate = if (generate) generatePages(b, options) else null,
+        .copy = &.{"robots.txt"},
+    }));
+    const release = b.step("release", "Build the site to deploy, in release/");
+    release.dependOn(&copy_files.step);
 
     // ---------------------
     //  Samples in documents/
@@ -230,7 +186,7 @@ pub fn build(b: *std.Build) void {
         // For a build.zig, `@import("vapor")` is the package's build.zig.
         const dep = b.dependency("vapor", .{ .target = target, .optimize = .debug });
         const sample_vapor = switch (samples_kind) {
-            .web => vapor_module,
+            .web => app.module("vapor"),
             .native => dep.module("vapor"),
             .build => b.createModule(.{ .root_source_file = dep.path("build.zig"), .target = target }),
         };
@@ -238,9 +194,9 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/Theme.zig"),
             .target = target,
             .imports = &.{.{ .name = "vapor", .module = sample_vapor }},
-        }) else theme_module;
+        }) else app.module("theme");
         if (samples_kind == .native) {
-            sample_vapor.addImport("config", config_module);
+            sample_vapor.addImport("config", app.module("config"));
             sample_vapor.addImport("theme", sample_theme);
         }
         const samples_module = b.createModule(.{
@@ -250,9 +206,9 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "vapor", .module = sample_vapor },
                 .{ .name = "theme", .module = sample_theme },
-                .{ .name = "config", .module = config_module },
-                .{ .name = "vaporize", .module = vaporize_module },
-                .{ .name = "opaque-ui", .module = opaque_ui_module },
+                .{ .name = "config", .module = app.module("config") },
+                .{ .name = "vaporize", .module = app.module("vaporize") },
+                .{ .name = "opaque-ui", .module = app.module("opaque-ui") },
             },
         });
         const compiled = switch (samples_kind) {
@@ -260,11 +216,5 @@ pub fn build(b: *std.Build) void {
             .web, .build => b.addObject(.{ .name = "samples", .root_module = samples_module }),
         };
         samples_step.dependOn(&compiled.step);
-    }
-
-    // Optional: wire up the HTML generator before compilation
-    if (generate) {
-        const gen_step = generateHtml(b, static, atomic);
-        exe.step.dependOn(gen_step);
     }
 }
