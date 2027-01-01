@@ -68,7 +68,8 @@ fn renderShown() void {
 /// - `\` is an escape in code too, so `"\n"` would be shown as `"n"`. This
 ///   doubles them for as often as vaporize removes one: once in a fenced
 ///   block, and for `code` in a line once in headings and lists, and twice in
-///   paragraphs and tables.
+///   paragraphs and tables. Not the one in `\|` in a table, which is an
+///   escape there.
 /// - In a table, the space between text and `code` is lost. A no-break space
 ///   is not.
 pub fn prepare(text: []const u8) []const u8 {
@@ -91,7 +92,8 @@ fn prepareAlloc(gpa: std.mem.Allocator, text: []const u8) ![]const u8 {
         var in_code = fenced;
         for (line, 0..) |char, i| {
             if (char == '`' and !fenced) in_code = !in_code;
-            if (char == '\\' and in_code) {
+            const escapes_bar = table and i + 1 < line.len and line[i + 1] == '|';
+            if (char == '\\' and in_code and !escapes_bar) {
                 try out.appendNTimes(gpa, char, copies);
             } else if (table and char == ' ' and !in_code and besideCode(line, i)) {
                 try out.appendSlice(gpa, "\u{a0}");
@@ -120,10 +122,11 @@ test prepare {
         \\a `\n` \| b
         \\- `\n`
         \\| `a` | in `b` or c |
+        \\| `\|x\|` | `\n` |
         \\```
         \\"\n" | `
         \\```
     ;
-    const expected = "a `\\\\\\\\n` \\| b\n- `\\\\n`\n| `a` | in\u{a0}`b`\u{a0}or c |\n```\n\"\\\\n\" | `\n```";
+    const expected = "a `\\\\\\\\n` \\| b\n- `\\\\n`\n| `a` | in\u{a0}`b`\u{a0}or c |\n| `\\|x\\|` | `\\\\\\\\n` |\n```\n\"\\\\n\" | `\n```";
     try std.testing.expectEqualStrings(expected, try prepareAlloc(arena.allocator(), given));
 }
