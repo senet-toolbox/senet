@@ -43,12 +43,12 @@
             .hash = "vaporize-0.0.0-EPBNpwETDQDePJqnhwUIiL_w-poLwFhxlOrInQEb_T0-",
         },
         .vapor = .{
-            .url = "git+https://github.com/senet-toolbox/vapor?ref=v4.0.0#90502916cbbc4ba37995c573373ffea7827f46a0",
-            .hash = "vapor-4.0.0-VGoNdcgzGwAP6mjRATqk9TEJ7XzxF9uRh04LN4OTDZYv",
+            .url = "git+https://github.com/senet-toolbox/vapor?ref=v4.6.0#c4c6d348abc0725deb207007410767cf3bf1725f",
+            .hash = "vapor-4.6.0-VGoNdV5LHQDD6pKWd65vtDhBZxxA5Z4KnJGtZnxMbsLD",
         },
         .opaque_ui = .{
-            .url = "git+https://github.com/senet-toolbox/opaque?ref=zig-0.17#3e7cf37e3f6e70b8408990f936b946e99e3fac74",
-            .hash = "opaque_ui-0.0.0-UtoLhI0zGQDArsiI4vyfUP5agSKbMA4N6v1D2KK8omeh",
+            .url = "git+https://github.com/senet-toolbox/opaque?ref=v0.1.30#d85017c7c51599f99320443f1c53f1b82a12f71a",
+            .hash = "opaque_ui-0.0.0-UtoLhB05GQDgkU0uj87M6l5ZNWnZK8l3a_PWMgoE9yQe",
         },
     },
     .paths = .{
