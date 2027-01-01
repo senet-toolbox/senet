@@ -43,13 +43,14 @@ def documents():
 
 
 pages = documents()
+examples = {f"/examples/{name}" for name in re.findall(r'\.name = "([^"]+)"', (ROOT / "src/routes/examples/list.zig").read_text())}
 sections = {page: anchors(document) if document else None for page, document in pages.items()}
 
 
 def check(where, url, here=None):
     page, _, anchor = url.partition("#")
     page = page.rstrip("/") or (here if url.startswith("#") else "/")
-    if page in ("/", "/install", "/huh"):
+    if page in ("/", "/install", "/huh", "/examples") or page in examples:
         return
     if page not in pages:
         errors.append(f"{where}: no page {page}")
@@ -61,7 +62,7 @@ for page, document in pages.items():
     if document:
         text = re.sub(r"```.*?```", "", (DOCS / document).read_text(), flags=re.S)
         text = re.sub(r"`[^`\n]*`", "", text)
-        for url in re.findall(r"\]\(((?:/docs|#)[^)\s]*)\)", text):
+        for url in re.findall(r"\]\(((?:/docs|/examples|#)[^)\s]*)\)", text):
             check(document, url, page)
 
 for path in (ROOT / "src/components/DocNavbar.zig", ROOT / "src/routes/docs/reverb/menu.zig"):

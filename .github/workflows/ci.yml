@@ -38,6 +38,24 @@ jobs:
         working-directory: senet-website
         run: python3 scripts/check-docs-api.py --vapor ../vapor
 
+  examples:
+    name: Examples show the code of the apps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: senet-website
+
+      - uses: actions/checkout@v4
+        with:
+          repository: senet-toolbox/examples
+          fetch-depth: 0
+          path: examples
+
+      - name: Compare with the commit they were copied from
+        working-directory: senet-website
+        run: python3 scripts/examples.py check ../examples
+
   samples:
     name: Samples compile
     runs-on: ubuntu-latest

@@ -57,6 +57,8 @@ You need [Zig 0.17.0](/install). Then install metal, Vapor's command line tool:
 
 %cd my-app && metal vapor run
 
+The [examples](/examples) are complete apps to try, read and start from.
+
 When it is ready for the world, `metal vapor release` makes the site to upload: see [Releasing](/docs/vapor/concepts/releasing).
 
 > Vapor is young, and its API still moves. A change that breaks apps gets a new major version, with a note on how to move.

@@ -27,6 +27,10 @@ To get a newer Metal later:
 
 The app is now at `http://127.0.0.1:5173`. Change a file, and the page reloads.
 
+To start from a complete app instead, name one of the [examples](/examples):
+
+%metal vapor create my-board --example task-board
+
 {#commands}
 ## Commands
 
@@ -35,6 +39,7 @@ A command names the framework first: `metal vapor run`. For servers, see [Reverb
 | Command | What it does |
 |---|---|
 | `metal vapor create my-app` | Makes a new app, in a new folder |
+| `metal vapor create my-app --example notes` | The same, from an [example](/examples) |
 | `metal vapor run` | Builds, serves and watches the app, and reloads the page |
 | `metal vapor build` | Builds once |
 | `metal vapor release` | Makes the site to deploy |

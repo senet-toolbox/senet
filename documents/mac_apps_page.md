@@ -10,6 +10,8 @@ Vapor can show your app in a Mac window, without a browser. Your pages become Ap
 
 You need a Mac, both to build the app and to run it.
 
+[Notes](/examples/notes) is a complete app that runs in both.
+
 {#run-it}
 
 ## Running It

@@ -43,7 +43,7 @@ const Url = struct {
     url: []const u8,
     title: []const u8,
 };
-const urls: [3]Url = .{
+const urls: [4]Url = .{
     .{
         .url = "/docs/vapor",
         .title = "[0] = Vapor",
@@ -55,6 +55,10 @@ const urls: [3]Url = .{
     .{
         .url = "/docs/metal",
         .title = "[2] = Metal",
+    },
+    .{
+        .url = "/examples",
+        .title = "[3] = Examples",
     },
     // .{
     //     .url = "/docs/metal",
@@ -151,6 +155,7 @@ pub fn render() void {
                 Row()
                     .style(&.{
                         .size = .{ .height = .px(50) },
+                        .shrink = false,
                         .direction = .row,
                         .layout = .left_center,
                         .child_gap = 10,
@@ -179,22 +184,25 @@ pub fn render() void {
                         });
                     });
                     List().style(&.{
-                        .child_gap = 42,
+                        .child_gap = 28,
                         .layout = .center,
-                        .size = .hw(.percent(100), .percent(100)),
+                        .size = .hw(.percent(100), .fit),
                     }).children({
                         routes();
                     });
                 });
 
-                Center().style(&.{
+                Row().style(&.{
                     .child_gap = 16,
-                    .size = .w(.percent(40)),
+                    .size = .w(.growFrom(0)),
+                    .layout = .right_center,
+                    .padding = .{ .left = 24 },
                 }).children({
                     Button(openDialog, .{})
                         .ariaLabel("Search Dialog")
                         .layout(.x_between_center)
-                        .size(.hw(.px(38), .percent(70)))
+                        .size(.hw(.px(38), .growFrom(0)))
+                        .maxWidth(.px(360))
                         .padding(.xy(8, 4))
                         .border(.thin(.hex("#E1E1E1")))
                         .cursor(.pointer)

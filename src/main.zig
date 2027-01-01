@@ -10,6 +10,7 @@ const MetalDocs = @import("routes/docs/metal/Page.zig");
 const Huh = @import("routes/huh/Page.zig");
 const Install = @import("routes/install/Page.zig");
 const Error = @import("routes/error/Page.zig");
+const Examples = @import("routes/examples/Page.zig");
 const Theme = @import("theme");
 const Vaporize = @import("vaporize");
 const Opaque = @import("opaque-ui");
@@ -63,6 +64,7 @@ fn initPages() void {
     MetalDocs.init();
     Huh.init();
     Install.init();
+    Examples.init();
 }
 
 const style_config = Vaporize.StyleConfig{
