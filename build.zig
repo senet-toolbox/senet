@@ -219,6 +219,49 @@ pub fn build(b: *std.Build) void {
     const run_step = b.step("run", "Run the app");
     run_step.dependOn(&run_cmd.step);
 
+    // ---------------------
+    //  Samples in documents/
+    // ---------------------
+    const samples_step = b.step("check-samples", "Used by scripts/check-samples.py");
+    const SamplesKind = enum { web, native, build };
+    const samples_kind = b.option(SamplesKind, "samples-kind", "What the samples run on") orelse .web;
+    if (b.option([]const u8, "samples", "The file that imports the samples to compile")) |samples| {
+        const target = if (samples_kind == .web) wasm_target else b.graph.host;
+        // For a build.zig, `@import("vapor")` is the package's build.zig.
+        const dep = b.dependency("vapor", .{ .target = target, .optimize = .debug });
+        const sample_vapor = switch (samples_kind) {
+            .web => vapor_module,
+            .native => dep.module("vapor"),
+            .build => b.createModule(.{ .root_source_file = dep.path("build.zig"), .target = target }),
+        };
+        const sample_theme = if (samples_kind == .native) b.createModule(.{
+            .root_source_file = b.path("src/Theme.zig"),
+            .target = target,
+            .imports = &.{.{ .name = "vapor", .module = sample_vapor }},
+        }) else theme_module;
+        if (samples_kind == .native) {
+            sample_vapor.addImport("config", config_module);
+            sample_vapor.addImport("theme", sample_theme);
+        }
+        const samples_module = b.createModule(.{
+            .root_source_file = .{ .cwd_relative = samples },
+            .target = target,
+            .optimize = .debug,
+            .imports = &.{
+                .{ .name = "vapor", .module = sample_vapor },
+                .{ .name = "theme", .module = sample_theme },
+                .{ .name = "config", .module = config_module },
+                .{ .name = "vaporize", .module = vaporize_module },
+                .{ .name = "opaque-ui", .module = opaque_ui_module },
+            },
+        });
+        const compiled = switch (samples_kind) {
+            .native => b.addTest(.{ .name = "samples", .root_module = samples_module }),
+            .web, .build => b.addObject(.{ .name = "samples", .root_module = samples_module }),
+        };
+        samples_step.dependOn(&compiled.step);
+    }
+
     // Optional: wire up the HTML generator before compilation
     if (generate) {
         const gen_step = generateHtml(b, static, atomic);
