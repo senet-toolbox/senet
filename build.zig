@@ -203,6 +203,9 @@ pub fn build(b: *std.Build) void {
             .root_source_file = .{ .cwd_relative = samples },
             .target = target,
             .optimize = .debug,
+            // vapor uses the C allocator on a computer. macOS links
+            // libc by itself.
+            .link_libc = if (samples_kind == .native) true else null,
             .imports = &.{
                 .{ .name = "vapor", .module = sample_vapor },
                 .{ .name = "theme", .module = sample_theme },

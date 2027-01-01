@@ -208,6 +208,7 @@ pub fn build(b: *std.Build) void {
         .root_source_file = .{ .cwd_relative = root },
         .target = b.graph.host,
         .optimize = .debug,
+        .link_libc = true,
         .imports = &.{.{ .name = "reverb", .module = reverb.module("reverb") }},
     }) });
     b.default_step.dependOn(&object.step);
