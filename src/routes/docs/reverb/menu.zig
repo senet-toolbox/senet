@@ -30,14 +30,14 @@ pub const menu_items: []const MenuItem = &.{
         .icon = .lightning_charge,
         .sections = &.{
             &.{ .title = "Quickstart", .link = "quickstart" },
-            &.{ .title = "1. A New Project", .link = "new-project" },
-            &.{ .title = "2. A Server", .link = "first-server" },
-            &.{ .title = "3. Try It", .link = "try-it" },
-            &.{ .title = "While You Develop", .link = "while-developing" },
+            &.{ .title = "1. Create It", .link = "new-project" },
+            &.{ .title = "2. Try It", .link = "try-it" },
+            &.{ .title = "3. The Code", .link = "first-server" },
+            &.{ .title = "4. Add Routes", .link = "add-routes" },
         },
         .tags = &.{
             .{
-                .keywords = &.{ "install", "start", "zig fetch", "build.zig" },
+                .keywords = &.{ "install", "start", "create", "metal reverb" },
                 .sub_title = "Reverb: Quickstart",
                 .url = "/docs/reverb/concepts/quickstart",
                 .description = "A server in a new project.",
@@ -257,7 +257,7 @@ pub const menu_items: []const MenuItem = &.{
         .icon = .check2_all,
         .sections = &.{
             &.{ .title = "Testing", .link = "testing" },
-            &.{ .title = "The Build Step", .link = "build-step" },
+            &.{ .title = "Running Them", .link = "build-step" },
         },
         .tags = &.{
             .{

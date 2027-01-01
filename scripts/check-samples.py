@@ -320,7 +320,7 @@ def main():
         bad += s.problem or []
     print("\n".join(bad))
     failed = sum(1 for s in samples if s.problem)
-    print(f"{len(samples)} samples in {len(names)} documents, {failed} wrong" + (f"; skipped {len(skipped)} reverb documents, no checkout at {args.reverb}" if skipped else ""))
+    print(f"{len(samples)} samples in {len(names)} documents, {failed} wrong" + ("; see the error above, which is in none of them" if bad and not failed else "") + (f"; skipped {len(skipped)} reverb documents, no checkout at {args.reverb}" if skipped else ""))
     return 1 if bad else 0
 
 

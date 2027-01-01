@@ -60,16 +60,16 @@ test "ping" {
 `bindListener` opens the port without serving yet. So `boundPort` is known, and a request that comes before `listen` runs just waits.
 
 {#build-step}
-## The Build Step
+## Running Them
 
-Add this at the end of `build` in your `build.zig`, with the same imports as your program:
+%zig build test
+
+A server from `metal reverb create` has this step, and a first test at the end of `src/main.zig`. Zig runs the tests in that file, and in files that it imports in a `test` block.
+
+Without Metal, add this at the end of `build` in your `build.zig`:
 
 ```zig build in:reverb-build-step
 const tests = b.addTest(.{ .root_module = exe.root_module });
 const run_tests = b.addRunArtifact(tests);
 b.step("test", "Run the tests").dependOn(&run_tests.step);
 ```
-
-%zig build test
-
-Zig runs the tests in `src/main.zig`, and in files that it imports in a `test` block.

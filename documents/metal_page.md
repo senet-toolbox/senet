@@ -30,7 +30,7 @@ The app is now at `http://127.0.0.1:5173`. Change a file, and the page reloads.
 {#commands}
 ## Commands
 
-A command names the framework first: `metal vapor run`, `metal reverb run`.
+A command names the framework first: `metal vapor run`. For servers, see [Reverb](#reverb).
 
 | Command | What it does |
 |---|---|
@@ -48,7 +48,7 @@ A command names the framework first: `metal vapor run`, `metal reverb run`.
 | `metal help` | Shows help |
 | `metal vapor help` | Shows more, with every option |
 
-`metal vapor add` knows `vapor`, `vaporize` and `auth`.
+`metal vapor add` knows `vapor`, `vaporize` and `opaque-ui`.
 
 {#run}
 ## Running Your App
@@ -116,11 +116,27 @@ Experimental. The same app runs in a Mac window, without a browser:
 {#reverb}
 ## Reverb
 
+%metal reverb create my-server
+
+%cd my-server
+
 %metal reverb run
 
-A Reverb app is its own server, so Metal builds it, starts it, and restarts it after each change. The port is the one your server binds; `-p` and `--host` do nothing here.
+A Reverb app is its own server, so Metal builds it, starts it, and starts it again after each change.
 
-`metal reverb create` and `metal reverb gen` do not make a working Reverb app yet. Start from the [Quickstart](/docs/reverb/concepts/quickstart) instead.
+| Command | What it does |
+|---|---|
+| `metal reverb run -p 3000` | Gives the server its port, in the `PORT` variable |
+| `metal reverb gen crud Todos` | Writes `src/handlers/Todos.zig` |
+| `metal reverb add pg-orm` | Adds a [package](/docs/reverb/concepts/packages) |
+| `metal reverb update` | Moves the server to the newest Reverb |
+| `metal reverb release` | Makes the program to deploy, in `zig-out/bin/` |
+
+`gen` knows `handler`, `crud`, `middleware` and `websocket`. `release --target x86_64-linux-musl` builds for a Linux server.
+
+A new server reads `PORT`. If yours does not, `-p` does nothing. `--host` is only for Vapor; a server has its host in its [settings](/docs/reverb/concepts/configuration).
+
+The [Quickstart](/docs/reverb/concepts/quickstart) explains the code.
 
 {#settings}
 ## Settings

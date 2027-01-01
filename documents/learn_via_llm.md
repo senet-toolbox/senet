@@ -3079,7 +3079,7 @@ Box()
 
 ## VAPORIZE: FORMS FROM STRUCTS
 
-Define a struct → get a complete validated form with zero boilerplate. Vaporize is a package of its own. Add it with `zig fetch --save=vaporize "git+https://github.com/senet-toolbox/vaporize#zig-0.17"`, and in `build.zig` give it the app's vapor:
+Define a struct → get a complete validated form with zero boilerplate. Vaporize is a package of its own. Add it with `metal vapor add vaporize`, and in `build.zig` give it the app's vapor:
 
 ```zig build in:learn_via_llm-build
 // build.zig — in a new app: in appFor, where vapor_module is made

@@ -17,7 +17,7 @@ Two main use cases:
 
 Vaporize is a package of its own. It needs Zig 0.17.0.
 
-%zig fetch --save=vaporize "git+https://github.com/senet-toolbox/vaporize#zig-0.17"
+%metal vapor add vaporize
 
 It renders with your app's vapor, so your `build.zig` hands it over:
 

@@ -1,15 +1,17 @@
 {#deploying}
 # Deploying
 
-`zig build` makes one program. Copy it to your server and start it; there is nothing else to install.
+%metal reverb release
 
-%zig build -Doptimize=safe
-
-`safe` is fast, and still stops at a mistake such as reading past the end of a list. `fast` leaves those checks out. For a server on the internet, use `safe`.
+This makes one program, in `zig-out/bin/`. Copy it to your server and start it; there is nothing else to install. It is fast, and still stops at a mistake such as reading past the end of a list.
 
 To build for Linux on a Mac:
 
-%zig build -Doptimize=safe -Dtarget=x86_64-linux-musl
+%metal reverb release --target x86_64-linux-musl
+
+For a server with an ARM processor, it is `aarch64-linux-musl`. Without Metal, both are `zig build --release=safe`, with `-Dtarget=` for the other computer.
+
+Your `build.zig` needs `.link_libc = true` for Linux. A server from `metal reverb create` has it.
 
 {#stopping}
 ## Stopping

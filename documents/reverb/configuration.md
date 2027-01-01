@@ -40,7 +40,7 @@ Set `host` to `127.0.0.1` while you develop, and behind a proxy on the same comp
 {#from-the-environment}
 ## From the Environment
 
-Hosts often give the port as a variable:
+Hosts often give the port as a variable, and so does `metal reverb run -p 3000`. A server from `metal reverb create` reads it:
 
 ```zig in:reverb-app
 pub fn main(init: std.process.Init) !void {

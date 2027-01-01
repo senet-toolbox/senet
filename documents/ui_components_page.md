@@ -12,7 +12,7 @@
 
 ### Installation
 
-%zig fetch --save=opaque_ui "git+https://github.com/senet-toolbox/opaque#v0.1.30"
+%metal vapor add opaque-ui
 
 opaque-ui v0.1.30 needs Zig 0.17.0. In `build.zig`, give it your app's `vapor`, `theme` and `config` modules, then import it:
 

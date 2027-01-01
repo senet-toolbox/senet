@@ -1,48 +1,32 @@
 {#quickstart}
 # Quickstart
 
-You need Zig 0.17, on macOS or Linux.
+You need Zig 0.17 and [Metal](/docs/metal), on macOS or Linux.
 
 {#new-project}
-## 1. A New Project
+## 1. Create It
 
-%mkdir my-server && cd my-server && zig init
+%metal reverb create my-server
 
-%zig fetch --save git+https://github.com/senet-toolbox/reverb.git
+%cd my-server
 
-Replace `build.zig` with this:
+%metal reverb run
 
-```zig build
-const std = @import("std");
+Metal builds the server, starts it, and starts it again after each change you save.
 
-pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
+{#try-it}
+## 2. Try It
 
-    const reverb = b.dependency("reverb", .{ .target = target, .optimize = optimize });
+In another terminal:
 
-    const exe = b.addExecutable(.{
-        .name = "my-server",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("src/main.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "reverb", .module = reverb.module("reverb") },
-            },
-        }),
-    });
-    b.installArtifact(exe);
+%curl http://localhost:8080/greet/Ada
 
-    const run = b.addRunArtifact(exe);
-    b.step("run", "Run the server").dependOn(&run.step);
-}
-```
+It answers `Hello Ada!`.
 
 {#first-server}
-## 2. A Server
+## 3. The Code
 
-Put this in `src/main.zig`:
+This is `src/main.zig`:
 
 ```zig
 const std = @import("std");
@@ -50,52 +34,62 @@ const reverb = @import("reverb");
 const Context = reverb.Context;
 
 const Config = struct {
+    /// Only this computer can connect. For everyone who can reach it, use
+    /// "0.0.0.0"; behind a proxy on the same computer, keep this.
+    host: []const u8 = "127.0.0.1",
     port: u16 = 8080,
+    /// How many connections can be open at once.
     max: usize = 1024,
     max_body_size: usize = 1024 * 1024,
 };
 const Server = reverb.Server(Config);
 
+fn addRoutes(server: *Server) !void {
+    try server.get("/", hello, &.{});
+    try server.get("/greet/:name", greet, &.{});
+}
+
 fn hello(ctx: *Context) !void {
-    try ctx.STRING("Hello!");
+    try ctx.STRING("Hello from Reverb!");
 }
 
 fn greet(ctx: *Context) !void {
     const name = ctx.param("name") orelse return ctx.ERROR(400, "Who?");
-    try ctx.STRING(name.value);
+    const text = try std.fmt.allocPrint(ctx.requestAllocator(), "Hello {s}!", .{name.value});
+    try ctx.STRING(text);
 }
 
-pub fn main() !void {
-    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+pub fn main(init: std.process.Init) !void {
+    var config: Config = .{};
+    // `metal reverb run -p 3000` and many hosts say the port like this.
+    if (init.environ_map.get("PORT")) |port| config.port = try std.fmt.parseInt(u16, port, 10);
+
+    var arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator);
     defer arena.deinit();
 
     var server: Server = undefined;
-    try server.new(.{}, arena.allocator());
+    try server.new(config, arena.allocator());
     defer server.deinit();
 
+    try addRoutes(&server);
     try server.installSignalHandlers();
-    try server.get("/", hello, &.{});
-    try server.get("/greet/:name", greet, &.{});
     try server.listen();
 }
 ```
 
-`listen` runs until you stop the program with Ctrl-C.
+`Config` has the server's [settings](/docs/reverb/concepts/configuration). `listen` runs until you stop the program with Ctrl-C.
 
-{#try-it}
-## 3. Try It
+Below it in the file is a test, which sends the server a real request:
 
-%zig build run
+%zig build test
 
-And in another terminal:
+{#add-routes}
+## 4. Add Routes
 
-%curl http://localhost:8080/greet/Ada
+Write a function and a line in `addRoutes`, or let Metal write a file to start from:
 
-{#while-developing}
-## While You Develop
+%metal reverb gen crud Todos
 
-[Metal](/docs/metal) builds the server, starts it, and restarts it after each change:
-
-%metal reverb run
+This makes `src/handlers/Todos.zig`: a list you can read, add to, change and delete from, at `/todos`. Its first lines say what to add to `addRoutes`. Other types are `handler`, `middleware` and `websocket`.
 
 Next: [Routing](/docs/reverb/concepts/routing).
