@@ -39,12 +39,12 @@
         // Pinned so a clone builds on its own. To develop against a sibling
         // checkout, swap one for `.{ .path = "../x" }` for a while.
         .vaporize = .{
-            .url = "git+https://github.com/senet-toolbox/vaporize?ref=zig-0.17#2ea073f9539d3325f911017b4c30c636ff24a854",
-            .hash = "vaporize-0.0.0-EPBNpwETDQDePJqnhwUIiL_w-poLwFhxlOrInQEb_T0-",
+            .url = "git+https://github.com/senet-toolbox/vaporize?ref=main#53975cc765f4250e409d35361742e65869f13115",
+            .hash = "vaporize-0.0.0-EPBNp_0fDQCNypXDV-OE8g6-QCRQj0IqaL7j6vCeJmSb",
         },
         .vapor = .{
-            .url = "git+https://github.com/senet-toolbox/vapor?ref=v4.6.0#c4c6d348abc0725deb207007410767cf3bf1725f",
-            .hash = "vapor-4.6.0-VGoNdV5LHQDD6pKWd65vtDhBZxxA5Z4KnJGtZnxMbsLD",
+            .url = "git+https://github.com/senet-toolbox/vapor?ref=v4.7.0#ea16d650c19a3bc66088d7d13641caf241cf1158",
+            .hash = "vapor-4.7.0-VGoNdbFYHQCxDm1vV8pDsjgxasnSyBVzEpeplrTM6zEf",
         },
         .opaque_ui = .{
             .url = "git+https://github.com/senet-toolbox/opaque?ref=v0.1.30#d85017c7c51599f99320443f1c53f1b82a12f71a",

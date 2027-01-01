@@ -1,6 +1,5 @@
 const std = @import("std");
 const Vapor = @import("vapor");
-const prepare = @import("../../../components/Document.zig").prepare;
 const Style = Vapor.Style;
 const Row = Vapor.Row;
 const Text = Vapor.Text;
@@ -54,7 +53,7 @@ fn handlePage(resp: Vapor.Fetch.Result) void {
         .ok => |data| {
             content.content_text = data.body;
             vapor_page = data.body;
-            markdown.compile(prepare(vapor_page)) catch |err| {
+            markdown.compile(vapor_page) catch |err| {
                 Vapor.print(.err, "Failed to compile markdown: {any}", .{err});
                 return;
             };
